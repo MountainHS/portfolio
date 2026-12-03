@@ -32,7 +32,8 @@
 | `.claude/skills/tech-doc-issue-summary/scripts/check_quotes.py` | 대응표 발췌가 원천 줄(±2)에 있는지 검사 | 같은 폴더 |
 | `.claude/skills/tech-doc-issue-summary/scripts/make_alias.py` | 원천 폴더 → 별칭표(`별칭<TAB>절대경로`) 초안, md5 중복 알림 | 같은 폴더 |
 | `.claude/skills/tech-doc-issue-summary/scripts/gomin_status.py` | 분류 파일의 남은 질문·보류·답 줄·ID 중복과 §1↔본문 번호 불일치 | 같은 폴더 |
-| `.claude/rules/portfolio-writing.md` | 문서 글쓰기 지침(독자·화자·합니다체·"A가 아니라 B" 금지·장 순서)과 시각화 규칙 0~7 | `.claude/rules/` |
+| `.claude/rules/portfolio-writing.md` | 문서 글쓰기 지침 요약본(자동 로드, 언제 전문을 읽는지) | `.claude/rules/` |
+| `.claude/guides/portfolio-writing.md` | 글쓰기 지침 전문(독자·화자·합니다체·"A가 아니라 B" 금지·장 순서)과 시각화 규칙 0~7 예시·렌더 검수 | `.claude/guides/` |
 | `.claude/rules/report-structure.md` | report 운영 규칙(메인 report·작업 파일·질문 한 곳·✍ 할 일) | `.claude/rules/` |
 | `tools/voice-lint.py` | 프로젝트 문서의 보고투·한다체·제3자 시점·커밋 해시 후보 찾기, `--hook` 모드 | 대상 레포 `tools/` |
 | `tools/report-toc.py` | 메인 report 목차·✍ 할 일 상자 자동 생성, `--split`·`--archive`·`--check` | 대상 레포 `tools/` |
@@ -69,9 +70,10 @@ git rev-parse --show-toplevel; git status -s | head; ls src report .claude 2>/de
 키트 폴더를 `<키트>`라 할 때:
 
 ```bash
-mkdir -p .claude/skills .claude/rules tools report/고민-분류
+mkdir -p .claude/skills .claude/rules .claude/guides tools report/고민-분류
 cp -r <키트>/.claude/skills/tech-doc-issue-summary .claude/skills/
 cp <키트>/.claude/rules/portfolio-writing.md <키트>/.claude/rules/report-structure.md .claude/rules/
+cp <키트>/.claude/guides/portfolio-writing.md .claude/guides/
 cp <키트>/tools/voice-lint.py <키트>/tools/report-toc.py tools/
 ```
 
@@ -84,7 +86,7 @@ cp <키트>/tools/voice-lint.py <키트>/tools/report-toc.py tools/
 | `SKILL.md`·`references/*.md` | 본보기 이름(`WGO.md`·`HP-D-…`·"WGO에서 정한 것")은 **그대로 둡니다**. 규칙이 생긴 실제 사례라서 지우면 근거가 사라집니다. 대신 `SKILL.md` 맨 위 "본보기 결과물" 줄 뒤에 "본보기 파일은 이 레포에 없고 `<키트>/examples/고민-분류/`에 있다"를 한 줄 넣습니다. |
 | `SKILL.md` `paths` | 문서 위치가 `src/**`가 아니면 실제 경로로 |
 | `references/to-tech-doc.md` | 문체 줄("WGO는 ~다 평서체")을 3-1의 답으로. 빌드 단계는 3-2 판단대로 |
-| `.claude/rules/portfolio-writing.md` | 말투(합니다체) 줄을 3-1의 답으로. 이 파일 안 실제 사례(Hive Purge 표 등)는 그대로 둠 |
+| `.claude/rules/portfolio-writing.md`·`.claude/guides/portfolio-writing.md` | 말투(합니다체) 줄을 3-1의 답으로. 이 파일 안 실제 사례(Hive Purge 표 등)는 그대로 둠 |
 | `.claude/rules/report-structure.md` | 사용자 호칭, `report/<폴더>` 예시 이름 |
 | `tools/voice-lint.py` | `is_project_document()`의 문서 위치, 말투 규칙(한다체 검사는 합니다체일 때만 의미 있음) |
 | 루트 지시 파일(`CLAUDE.md` 등) | 아래 「반드시 지킬 원칙」 6줄이 없으면 추가 |

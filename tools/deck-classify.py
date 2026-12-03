@@ -13,7 +13,7 @@
     <출력>/<폴더>-분류.csv  엑셀 정렬용 (UTF-8 BOM)
 
 틀 추천 기준은 .claude/skills/portfolio-build/SKILL.md §2-2 대응표,
-유형 기준은 .claude/rules/portfolio-writing.md 지침 1~5를 단순화한 것입니다.
+유형 기준은 .claude/guides/portfolio-writing.md 지침 1~5를 단순화한 것입니다.
 Python 3.8 이상, 표준 라이브러리만.
 """
 

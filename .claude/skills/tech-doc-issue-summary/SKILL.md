@@ -31,7 +31,7 @@ paths:
 | [scripts/make_alias.py](scripts/make_alias.py) | 2단계 별칭표 초안 만들기(원천 폴더 → `별칭<TAB>경로`, md5 중복 알림) |
 | [scripts/gomin_status.py](scripts/gomin_status.py) | 4·5단계 끝. 남은 🟡·보류 ⏸·답 줄·ID 중복을 세고 §1↔본문 번호 불일치를 찾음 |
 
-함께 지키는 규칙: `.claude/rules/portfolio-writing.md`(규칙 6 AI 6단계 등), `.claude/CLAUDE.md` 「글쓰기 기본 지침」·「report 구조」. 프로젝트 문서 본문에는 정확한 일자·커밋 해시·원천 자료를 가리키는 `(§4.4)`·`회고.md:12` 같은 출처 표시를 쓰지 않습니다(근거는 분류 파일과 report에만). 문서 안 절 번호·`code/` 파일:줄 참조는 써도 됩니다.
+함께 지키는 규칙: `.claude/guides/portfolio-writing.md`(전문, 규칙 6 AI 6단계 등. 요약본은 `.claude/rules/portfolio-writing.md`), `.claude/CLAUDE.md` 「글쓰기 기본 지침」·「report 구조」. 프로젝트 문서 본문에는 정확한 일자·커밋 해시·원천 자료를 가리키는 `(§4.4)`·`회고.md:12` 같은 출처 표시를 쓰지 않습니다(근거는 분류 파일과 report에만). 문서 안 절 번호·`code/` 파일:줄 참조는 써도 됩니다.
 
 ## 0단계 — 가드와 모드 판정
 

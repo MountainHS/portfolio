@@ -64,6 +64,6 @@
 3. 사용자가 고친 줄이 그대로인지 grep으로 확인합니다.
 4. `/portfolio-build <폴더>` → `deck-edits.py apply --all` → `python .claude/skills/portfolio-build/portfolio-edits.py apply --all`.
 5. `/portfolio-edit`로 고정(pin)한 장면이 바뀐 내용과 맞지 않으면 되돌리기를 권하고, 사용자 승인 뒤에만 합니다.
-6. 편집 서버로 세 페이지를 점검합니다(빨간 띠·식별자 끊김, `.claude/rules/portfolio-writing.md` 「렌더 검수 방법」).
+6. 편집 서버로 세 페이지를 점검합니다(빨간 띠·식별자 끊김, `.claude/guides/portfolio-writing.md` 「렌더 검수 방법」).
 7. `report/<폴더>.md` 맨 위 "이제 할 일"에: 반영 목록(고민 ID · TD 절 · 근거 `별칭:L줄`·Q-번호), 비운 곳(보류·추론이라 뺀 것), 「확인해 주세요」(사용자 답을 Claude가 문장으로 옮긴 곳), 촬영 요청(§8 사진 목록). 루트 `report.md`는 요약판으로 다시 씁니다.
 8. 커밋하지 않습니다(요청 때만).

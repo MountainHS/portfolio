@@ -32,6 +32,7 @@ COPY = [
     ("tools/kit-docs/고민-레벨과-구체화-예시.md", "고민-레벨과-구체화-예시.md"),
     (SKILL, SKILL),
     (".claude/rules/portfolio-writing.md", ".claude/rules/portfolio-writing.md"),
+    (".claude/guides/portfolio-writing.md", ".claude/guides/portfolio-writing.md"),
     ("tools/voice-lint.py", "tools/voice-lint.py"),
     ("tools/report-toc.py", "tools/report-toc.py"),
     ("report/고민-분류/INDEX.md", "examples/고민-분류/INDEX.md"),

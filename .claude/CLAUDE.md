@@ -14,7 +14,7 @@
 ## 글쓰기 기본 지침
 
 - 독자는 채용 담당자·팀장, 화자는 사용자 본인(1인칭, **합니다체**). 핵심 먼저, "A가 아니라 B" 금지, 목적 절엔 경험·의도만.
-- 전문은 `.claude/rules/portfolio-writing.md` 「글쓰기 기본 지침」에 있습니다. `src/`·`data/`·`report/`·`format/`·포트폴리오 스킬 파일을 다룰 때 자동으로 실립니다. 그 전에 문서 글을 쓰거나 고치게 되면 먼저 그 파일을 Read합니다.
+- 요약본은 `.claude/rules/portfolio-writing.md`이고 `src/`·`data/`·`report/`·`format/`·포트폴리오 스킬 파일을 다룰 때 자동으로 실립니다. 전문(「글쓰기 기본 지침」 전체·규칙 0~7 예시·렌더 검수)은 `.claude/guides/portfolio-writing.md`이고 자동으로 실리지 않습니다(2026-12-03 분리). 문서 글을 쓰거나 고치기 전에는 그 전문의 해당 절을 Read합니다.
 
 ## report 구조
 
