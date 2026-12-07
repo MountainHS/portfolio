@@ -3,6 +3,7 @@
 사용법:  python video/render.py hive   (또는 wgo)
          python video/render.py hive-short   (쇼츠: 세로 1080×1920, 가운데 게임 화면 + 위 게임 이름 + 아래 자막)
 읽는 것: video/<proj>-cuts.tsv (자르기·배속·루프 배지·강조 박스·mute=Y 소리 끔)
+         src 칸이 card:<이름>이면 video/out/cards/<이름>.png 정지 카드를 end-start초 보여 줌 (먼저 make_cards.py)
          video/<proj>-subtitles.tsv (자막 — 원본 영상 시각 기준, 사용자가 고침)
 결과:    video/out/<proj>.mp4
 
@@ -76,6 +77,27 @@ def build_cuts(proj: str) -> list[dict]:
         cuts.append({**row, "t0": start, "t1": end, "spd": speed, "out0": offset, "dur": duration})
         offset += duration
     return cuts
+
+
+CARD_PREFIX = "card:"
+
+
+def is_card(cut: dict) -> bool:
+    """컷 표 src 칸이 card:<이름>인 정지 카드 컷인지 돌려줍니다."""
+    return cut["src"].strip().startswith(CARD_PREFIX)
+
+
+def render_card(cut: dict, out: Path) -> None:
+    """카드 그림 한 장을 컷 길이만큼 보여 주는 조각을 만듭니다. 소리는 무음 트랙(이어 붙일 때 모든 조각에 소리 트랙이 있어야 함)."""
+    card_png = ROOT / "out" / "cards" / f"{cut['src'].strip().removeprefix(CARD_PREFIX)}.png"
+    fade_out = max(cut["dur"] - FADE, 0)
+    video = f"scale={W}:{H},fps={FPS},fade=t=in:d={FADE},fade=t=out:st={fade_out:.3f}:d={FADE}"
+    subprocess.run([
+        "ffmpeg", "-y", "-v", "error", "-loop", "1", "-t", f"{cut['dur']:.3f}", "-i", str(card_png),
+        "-f", "lavfi", "-t", f"{cut['dur']:.3f}", "-i", "anullsrc=r=48000:cl=stereo",
+        "-vf", video, "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-pix_fmt", "yuv420p", "-shortest", str(out),
+    ], check=True)
 
 
 def render_segment(cut: dict, src: Path, out: Path, crop: str, short: bool) -> None:
@@ -173,6 +195,9 @@ def main() -> None:
     for cut in cuts:
         seg = seg_dir / f"{cut['id']}.mp4"
         print(f"{cut['id']}  {cut['start']}~{cut['end']}  x{cut['spd']:g}  -> {cut['dur']:.1f}s")
+        if is_card(cut):
+            render_card(cut, seg)
+            continue
         render_segment(cut, SOURCES[base][cut["src"].strip()], seg, CROPS.get(base, ""), is_short(proj))
     (seg_dir / "list.txt").write_text("".join(f"file '{c['id']}.mp4'\n" for c in cuts), encoding="utf-8")
     write_ass(proj, cuts, out_dir / f"{proj}.ass")

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="card.css">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@12.1.0/dist/mermaid.min.js"></script></head>
+<body>
+  <!-- 그림: src/4-wgo/기술문서.md 1.4.2 전체 게임 루프 + 1.4.1 핵심 플레이 루프 (노드 문구 그대로) -->
+  <div class="panel">
+    <h2>게임의 흐름</h2>
+    <p class="label">전체 루프 — 자원 수집과 다리 확장</p>
+    <pre class="mermaid">
+flowchart LR
+    A["① 자원 수집"] --> B["② 다리 건설"]
+    B --> C["③ 탐험 범위 확장"]
+    C --> A
+    </pre>
+    <p class="label">자원 수집 — 협력하여 물고기 포획 및 운반</p>
+    <pre class="mermaid">
+flowchart LR
+    A["① 목표 자원 탐색"] --> B["② 서로의 몸을 붙잡고 접근"]
+    B --> C["③ 물고기 포획·제압"]
+    C --> D["④ 자원을 다리 위로 운반"]
+    D -->|"반복"| A
+    </pre>
+  </div>
+  <script src="card.js"></script>
+</body></html>

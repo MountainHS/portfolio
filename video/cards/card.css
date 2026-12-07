@@ -1,0 +1,20 @@
+/* 소개 영상 카드 공통 모양 (1920×1080 스크린샷용). make_cards.py가 bg.png를 같은 폴더(video/out/cards/)에 만든다 */
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; }
+body {
+  font-family: "Malgun Gothic", sans-serif; color: #f2f5f7;
+  background: #0b1a24 url("../out/cards/bg.png") center / cover no-repeat;
+  display: flex; align-items: center; justify-content: center;
+}
+.panel {
+  background: rgba(8, 20, 30, 0.82); border: 2px solid rgba(255, 255, 255, 0.12);
+  border-radius: 24px; padding: 64px 88px; box-sizing: border-box; max-width: 1720px;
+  text-align: center;
+}
+h1 { margin: 0 0 20px; font-size: 128px; letter-spacing: 2px; }
+h2 { margin: 0 0 36px; font-size: 64px; }
+.sub { font-size: 46px; color: #d6e2ea; margin: 0; }
+.label { font-size: 36px; color: #ffd94a; margin: 28px 0 12px; text-align: left; }
+.note { font-size: 34px; color: #c7d3db; margin: 32px 0 0; }
+.mermaid { display: flex; justify-content: center; }
+.mermaid svg { max-width: 100%; height: auto; }
+.team { font-size: 30px; color: #9fb3c1; margin: 28px 0 0; letter-spacing: 1px; }
