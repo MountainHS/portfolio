@@ -89,3 +89,9 @@
 - 회사 지원서(자소서 문항·프로젝트 이력 칸)는 `/application-draft <회사>`(`.claude/skills/application-draft/`)로 씁니다. 작업 파일은 `report/<회사>-자소서.md`, 글자 수는 같은 폴더의 `count.py`입니다.
 - 문체·형식 규칙은 `.claude/rules/application-writing.md`입니다(2026-11-24 넷마블네오 제출본에서 뽑음). 지원서에서는 "쉬운 말로 풀어 쓴다" 대신 표준 기술 용어를 씁니다.
 - 전후 본보기는 `report/지원서-형식-비교.md`, 최근 제출 전문은 `report/넷마블네오-자소서.md` 「제출본」입니다. 이름이 `portfolio-`로 시작하지 않아 `/portfolio-update`의 교체 목록 밖입니다.
+
+## 창업계획서·사업계획서 (이 포크 전용)
+
+- 공모전·지원사업 서식의 창업·사업계획서는 `/bizplan-draft <src 폴더> <서식>`(`.claude/skills/bizplan-draft/`)으로 씁니다. 작업 기록은 `report/<폴더>/YYYY-MM-DD-창업계획서-<공모전>.md`, 산출물은 `output/bizplan/<공모전>/`(git 제외)입니다.
+- 규칙은 `.claude/rules/business-plan-writing.md`(v3.1, 2026-12-10 WGO 정답본 역설계에서 뽑음)이고, 실제 사례 반례 50건은 스킬 폴더 `반례.md`, 결정론 검사기는 `tools/bizplan-check/check.py`(C01~C21)입니다. 규칙 파일은 사용자가 승인한 뒤에만 고칩니다.
+- 역설계 기록 전체는 `report/WGO/2026-12-10-창업계획서-역설계.md`. 이름이 `portfolio-`로 시작하지 않아 `/portfolio-update`의 교체 목록 밖입니다.
