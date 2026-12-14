@@ -4,7 +4,7 @@
 검사기(tools/check-*.py·mjs, deck-edits.py)를 고친 뒤 실행합니다.
 
 사용:
-    python tools/verify-checks.py [--only A,B,C,D,E,F,G,H,I]
+    python tools/verify-checks.py [--only A,B,C,D,E,F,G,H,I,J]
     B·C·D는 로컬 미리보기 서버가 켜져 있어야 합니다(.\\preview.ps1 server, 127.0.0.1:4600).
 결과:
     화면에는 케이스마다 한 줄, 끝에 PASS n / FAIL m.
@@ -14,6 +14,7 @@
     A 정적 문법   B 슬라이드 기준선   C 슬라이드 변이(--probe)   D PDF
     E 기술 카드   F 장면 분류기       G 카드 높이 CSS           H deck-edits.py 멱등·오류 검사
     I 문체 검사(voice-lint.py: 한다체·커밋 해시·제3자 시점)
+    J 그림 검사기(tools/viz-check/: matplotlib·독립 그림·페이지·이미지 — 페이지 묶음은 서버 꺼지면 SKIP)
 """
 
 import argparse
@@ -330,11 +331,22 @@ def check_voice_lint():
     record(found == VOICE_EXPECTED_LINES, "I 문체 검사 잡을 줄만 잡음", f"기대 {VOICE_EXPECTED_LINES} / 실제 {found}")
 
 
+def check_viz():
+    """J: 그림 검사기(tools/viz-check/) 자체 테스트. 묶음마다 결과 한 줄을 그대로 옮깁니다."""
+    code, stdout, _ = run([sys.executable, "tools/viz-check/tests/run_tests.py"], "J-viz-check")
+    lines = [line for line in stdout.splitlines() if line.split(" ", 1)[0] in ("PASS", "FAIL", "SKIP")]
+    for line in lines:
+        label, rest = line.split(" ", 1)
+        record(label != "FAIL", f"J 그림 검사기 {rest.split(':', 1)[0]}", rest.split(":", 1)[-1].strip())
+    if not lines:
+        record(False, "J 그림 검사기", f"결과 줄 없음 (exit {code})")
+
+
 # ── 실행 ──
 
 CASES = {"A": check_static, "B": check_deck_baseline, "C": check_deck_probes, "D": check_pdf,
          "E": check_capabilities, "F": check_classifier, "G": check_card_height_css, "H": check_deck_edits,
-         "I": check_voice_lint}
+         "I": check_voice_lint, "J": check_viz}
 NEEDS_PREVIEW = {"B", "C", "D"}
 
 

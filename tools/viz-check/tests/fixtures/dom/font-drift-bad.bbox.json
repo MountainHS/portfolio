@@ -1,0 +1,21 @@
+{
+ "generator": "matplotlib 3.11.2",
+ "unit": "svg user unit (pt)",
+ "texts": [
+  {
+   "gid": "label0",
+   "text": "Sprint planning",
+   "width": 95.0
+  },
+  {
+   "gid": "label1",
+   "text": "Build test week",
+   "width": 95.0
+  },
+  {
+   "gid": "label2",
+   "text": "Network merge",
+   "width": 97.0
+  }
+ ]
+}

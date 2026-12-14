@@ -1,0 +1,5 @@
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Move : 입력
+    Move --> Attack : 공격키
+    Attack --> Idle : 끝

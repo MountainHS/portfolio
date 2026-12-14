@@ -59,7 +59,7 @@ export async function run(args, { flatReport = false } = {}) {
   process.exitCode = passed ? 0 : 1;
 }
 
-async function withBrowser(requested, runChecks) {
+export async function withBrowser(requested, runChecks) {
   const candidates = [
     process.env.PROGRAMFILES && join(process.env.PROGRAMFILES, 'Google/Chrome/Application/chrome.exe'),
     process.env['PROGRAMFILES(X86)'] && join(process.env['PROGRAMFILES(X86)'], 'Microsoft/Edge/Application/msedge.exe')
