@@ -41,6 +41,19 @@
           {
             "type": "command",
             "command": "python \"$CLAUDE_PROJECT_DIR/tools/voice-lint.py\" --hook"
+          },
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/viz-verify-reminder.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/viz-verify-reminder.py\""
           }
         ]
       }

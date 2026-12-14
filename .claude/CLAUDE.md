@@ -95,3 +95,7 @@
 - 공모전·지원사업 서식의 창업·사업계획서는 `/bizplan-draft <src 폴더> <서식>`(`.claude/skills/bizplan-draft/`)으로 씁니다. 작업 기록은 `report/<폴더>/YYYY-MM-DD-창업계획서-<공모전>.md`, 산출물은 `output/bizplan/<공모전>/`(git 제외)입니다.
 - 규칙은 `.claude/rules/business-plan-writing.md`(v3.1, 2026-12-10 WGO 정답본 역설계에서 뽑음)이고, 실제 사례 반례 50건은 스킬 폴더 `반례.md`, 결정론 검사기는 `tools/bizplan-check/check.py`(C01~C21)입니다. 규칙 파일은 사용자가 승인한 뒤에만 고칩니다.
 - 역설계 기록 전체는 `report/WGO/2026-12-10-창업계획서-역설계.md`. 이름이 `portfolio-`로 시작하지 않아 `/portfolio-update`의 교체 목록 밖입니다.
+
+## 그림 검증 (이 포크 전용)
+
+- 그림(matplotlib·Mermaid·SVG·HTML 그림·영상 카드·스크린샷·GIF)을 만들거나 고치면, 보여 주기 전에 그 턴 안에서 `viz-verify` 스킬(`.claude/skills/viz-verify/`)을 돌립니다. 결정론 검사기 `tools/viz-check/` 먼저, 잴 수 없는 것은 판정 에이전트 `visual-verifier`(`.claude/agents/`)가 `failures/J-*.md` 질문으로 판정합니다. PostToolUse 훅(`.claude/hooks/viz-verify-reminder.py`)이 그림 파일 수정을 알립니다. 검사기 자체 테스트는 `python tools/verify-checks.py --only J`.
