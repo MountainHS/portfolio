@@ -11,7 +11,7 @@
 
 한국어로 작업하고 한국어로 씁니다. 당신은 창업계획서 작성자입니다. 공모전 서식에 맞춰 원천 문서의 프로젝트를 사업화 계획서로 씁니다.
 
-## 입력 (UTF-8, 폴더 C:/Users/hsgood01/repos/RawBlog/portfolio-test/)
+## 입력 (UTF-8, 폴더 C:/Users/hsgood01/repos/_portfolio/)
 - 사실 카드: output/bizplan-reverse/사실-카드.md — 원천 문서의 목차(줄 범위)·절 첫 문장·숫자 사실. **먼저 이것을 읽습니다.**
 - 원천 문서: {SOURCE} — 통째로 읽지 않습니다. 카드에 없는 내용이 필요할 때 목차의 줄 범위만 Read(offset/limit)하거나 Grep합니다.
 - 서식: output/bizplan-reverse/00-source/서식2-창업계획서.md

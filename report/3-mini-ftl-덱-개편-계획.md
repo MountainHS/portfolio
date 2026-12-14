@@ -4,7 +4,7 @@
 
 ## 1. 기준과 작업 전 상태
 
-- 원본 저장소 `C:/Users/hsgood01/repos/RawBlog/portfolio-test`: `main` / `450b08027299de677122ceba50c27e1cebee3398` (`origin/main`과 같은 로컬 최신 커밋). 조사 시작 시 수정은 `src/5-hive-purge/deck-edits.json` 1건입니다. Mini FTL 이미지와 `src/3-mini-ftl/기술문서.md`, Hive Purge 기술문서는 Git 수정 표시가 없었습니다. 기존 WGO 워크트리도 별개입니다. 원본의 Hive Purge 변경을 읽기만 했고 보존합니다.
+- 원본 저장소 `C:/Users/hsgood01/repos/_portfolio`: `main` / `450b08027299de677122ceba50c27e1cebee3398` (`origin/main`과 같은 로컬 최신 커밋). 조사 시작 시 수정은 `src/5-hive-purge/deck-edits.json` 1건입니다. Mini FTL 이미지와 `src/3-mini-ftl/기술문서.md`, Hive Purge 기술문서는 Git 수정 표시가 없었습니다. 기존 WGO 워크트리도 별개입니다. 원본의 Hive Purge 변경을 읽기만 했고 보존합니다.
 - 독립 작업 위치: `report/worktrees/mini-ftl-deck-plan` / `codex/mini-ftl-deck-plan` / 같은 HEAD. 현재 덱·프로젝트 파일은 아직 수정하지 않았습니다. 이 워크트리의 `report/`는 Git 제외 경로이며 계획과 검사 기록을 둡니다.
 - 조사 중 원본 작업 트리에 Hive Purge 데이터·편집 설정, 공용 렌더러·스키마·검사기 등의 추가 수정이 나타났습니다. 이 작업이 만든 변경은 아니며 독립 워크트리로 가져오거나 덮지 않습니다. 적용 전 원본/독립 워크트리 상태를 다시 기록합니다.
 - 근거: [기술문서](../src/3-mini-ftl/기술문서.md), `src/3-mini-ftl/code/*.cs` 보관본, `data/projects/3-mini-ftl.json`, `src/3-mini-ftl/deck-edits.json`, `.claude/rules/fork-features.md`, `/portfolio-build`, `/portfolio-edit`, WGO의 `deck-edits.json` 배치·링크 설정. Mini FTL `deck-edits.json`은 현재 `pin: []`, `hide: []`, `editModePortfolio` 1건입니다. 그 포트폴리오 문구 설정은 유지합니다.

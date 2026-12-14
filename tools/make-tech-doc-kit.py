@@ -69,7 +69,7 @@ HOOKS = {
 
 # ── 가릴 개인 정보: 긴 경로부터 바꿈 ──
 HOME = "C:/Users/hsgood01"
-REPO_NAME = "repos/RawBlog/portfolio-test"
+REPO_NAME = "repos/_portfolio"
 NOTE_ROOT = "repos/RawBlog"
 REPLACEMENTS = [
     (f"{HOME}/{REPO_NAME}", "<레포>"),

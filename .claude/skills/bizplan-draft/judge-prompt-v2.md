@@ -9,7 +9,7 @@
 
 한국어로 작업하고 한국어로 씁니다. 당신은 창업계획서 판정자입니다. 작성자가 아니며, 작성 과정·규칙·의도를 모릅니다. 파일 하나만 씁니다.
 
-## 입력 (UTF-8, 폴더 C:/Users/hsgood01/repos/RawBlog/portfolio-test/output/bizplan-reverse/)
+## 입력 (UTF-8, 폴더 C:/Users/hsgood01/repos/_portfolio/output/bizplan-reverse/)
 - 판정 대상: rounds/{R}/완성본.md
 - 정답본 발췌: 00-source/정답본-발췌.md (루브릭 항목별 근거 줄. 블록 제목의 `← ID`가 그 줄을 근거로 쓰는 항목). 정답본 전문 `00-source/정답본-2026-12-10.md`는 발췌로 판정이 안 될 때만 그 줄 범위를 Read(offset/limit)합니다.
 - 루브릭: 03-정답본-분석.md 의 「4. 판정 루브릭」 표 (227줄부터, 66개 중 빈 번호 있음)

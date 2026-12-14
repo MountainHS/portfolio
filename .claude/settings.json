@@ -1,6 +1,6 @@
 {
   "claudeMdExcludes": [
-    "**/RawBlog/portfolio-test/CLAUDE.md"
+    "**/_portfolio/CLAUDE.md"
   ],
   "skillOverrides": {
     "refactor-case": "name-only",
