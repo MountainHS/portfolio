@@ -19,7 +19,7 @@
 
 - `src/<폴더>/*.md`를 수정하면 `tools/voice-lint.py <수정한 파일>`을 실행하고 변경 부분에 해당하는 후보를 확인합니다.
 - `video/*-subtitles.tsv`를 수정하면 결과를 보고하기 전에 같은 턴에서 `video-subtitle-revise`를 적용합니다.
-- 지원서 작성 요청은 `application-draft`와 `.claude/rules/application-writing.md`를 먼저 읽습니다. 훅의 감지 문구는 `.claude/hooks/application-draft-trigger.py`에 있습니다.
+- 지원서 작성 요청은 `application-draft`와 `~/.claude/rules/application-writing.md`를 먼저 읽습니다. 훅의 감지 문구는 `~/.claude/skills/application-draft/trigger_hook.py`에 있습니다.
 
 ## Windows에서 Python 실행
 

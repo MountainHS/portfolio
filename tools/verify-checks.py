@@ -333,8 +333,14 @@ def check_voice_lint():
 
 def check_viz():
     """J: 그림 검사기(tools/viz-check/) 자체 테스트. 묶음마다 결과 한 줄을 그대로 옮깁니다."""
-    code, stdout, _ = run([sys.executable, "tools/viz-check/tests/run_tests.py"], "J-viz-check")
+    # 공용 검사기 테스트는 전역 스킬에, 이 레포 페이지 검사기 테스트는 여기에 있습니다
+    shared = Path.home() / ".claude/skills/viz-verify/scripts/tests/run_tests.py"
+    code, stdout, _ = run([sys.executable, str(shared)], "J-viz-check")
     lines = [line for line in stdout.splitlines() if line.split(" ", 1)[0] in ("PASS", "FAIL", "SKIP")]
+    page_code, page_out, _ = run(["node", "tools/viz-check/tests/test_page.mjs"], "J-viz-page")
+    summary = ([line for line in page_out.splitlines() if line.strip()] or [f"exit {page_code}"])[-1]
+    label = "SKIP" if page_code == 0 and "SKIP" in summary else ("PASS" if page_code == 0 else "FAIL")
+    lines.append(f"{label} page: {summary}")
     for line in lines:
         label, rest = line.split(" ", 1)
         record(label != "FAIL", f"J 그림 검사기 {rest.split(':', 1)[0]}", rest.split(":", 1)[-1].strip())

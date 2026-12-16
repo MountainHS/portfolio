@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
-  <rect x="20" y="20" width="160" height="60" fill="#dbeafe" stroke="#2563eb"/>
-  <text x="100" y="56" font-size="16" font-family="Malgun Gothic, sans-serif" text-anchor="middle">상태 A</text>
-  <rect x="220" y="20" width="160" height="60" fill="#dbeafe" stroke="#2563eb"/>
-  <text x="420" y="150" font-size="16" font-family="Malgun Gothic, sans-serif" text-anchor="middle">넘친 라벨 상태 B</text>
-</svg>

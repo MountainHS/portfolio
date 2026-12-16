@@ -85,18 +85,10 @@
 - 고민 분류 파일(`report/고민-분류/*.md`)은 §1 상태표를 먼저 읽고, 필요한 고민은 `### <고민 ID>` 제목 줄을 Grep으로 찾아 그 절만 Read합니다. 파일 전체를 처음부터 읽지 않습니다.
 - 2026-11-27: 준비 모드(원천 소스 초안·재료집→맥락집·노트 대조)와 퇴고·피드백 모드, 빈 견본(`templates/`), `make_alias.py`·`gomin_status.py`를 더했습니다. 다른 사람에게 줄 이식 키트는 `python tools/make-tech-doc-kit.py`로 `output/tech-doc-kit.zip`에 묶습니다(사람용 `tools/kit-docs/README.md`, AI용 `tools/kit-docs/AI-GUIDE.md`).
 
-## 지원서·자기소개서 (이 포크 전용)
+## 전역으로 옮긴 스킬 (2026-12-16)
 
-- 회사 지원서(자소서 문항·프로젝트 이력 칸)는 `/application-draft <회사>`(`.claude/skills/application-draft/`)로 씁니다. 작업 파일은 `report/<회사>-자소서.md`, 글자 수는 같은 폴더의 `count.py`입니다.
-- 문체·형식 규칙은 `.claude/rules/application-writing.md`입니다(2026-11-24 넷마블네오 제출본에서 뽑음). 지원서에서는 "쉬운 말로 풀어 쓴다" 대신 표준 기술 용어를 씁니다.
-- 전후 본보기는 `report/지원서-형식-비교.md`, 최근 제출 전문은 `report/넷마블네오-자소서.md` 「제출본」입니다. 이름이 `portfolio-`로 시작하지 않아 `/portfolio-update`의 교체 목록 밖입니다.
+`application-draft`·`bizplan-draft`·`viz-verify`는 모든 레포에서 쓰도록 `~/.claude/skills/`로 옮겼습니다. 규칙은 `~/.claude/rules/application-writing.md`·`business-plan-writing.md`, 판정 에이전트는 `~/.claude/agents/visual-verifier.md`, 훅 등록은 `~/.claude/settings.json`입니다. 고칠 때는 전역 파일을 고칩니다.
 
-## 창업계획서·사업계획서 (이 포크 전용)
-
-- 공모전·지원사업 서식의 창업·사업계획서는 `/bizplan-draft <src 폴더> <서식>`(`.claude/skills/bizplan-draft/`)으로 씁니다. 작업 기록은 `report/<폴더>/YYYY-MM-DD-창업계획서-<공모전>.md`, 산출물은 `output/bizplan/<공모전>/`(git 제외)입니다.
-- 규칙은 `.claude/rules/business-plan-writing.md`(v3.1, 2026-12-10 WGO 정답본 역설계에서 뽑음)이고, 실제 사례 반례 50건은 스킬 폴더 `반례.md`, 결정론 검사기는 `tools/bizplan-check/check.py`(C01~C21)입니다. 규칙 파일은 사용자가 승인한 뒤에만 고칩니다.
-- 역설계 기록 전체는 `report/WGO/2026-12-10-창업계획서-역설계.md`. 이름이 `portfolio-`로 시작하지 않아 `/portfolio-update`의 교체 목록 밖입니다.
-
-## 그림 검증 (이 포크 전용)
-
-- 그림(matplotlib·Mermaid·SVG·HTML 그림·영상 카드·스크린샷·GIF)을 만들거나 고치면, 보여 주기 전에 그 턴 안에서 `viz-verify` 스킬(`.claude/skills/viz-verify/`)을 돌립니다. 결정론 검사기 `tools/viz-check/` 먼저, 잴 수 없는 것은 판정 에이전트 `visual-verifier`(`.claude/agents/`)가 `failures/J-*.md` 질문으로 판정합니다. PostToolUse 훅(`.claude/hooks/viz-verify-reminder.py`)이 그림 파일 수정을 알립니다. 검사기 자체 테스트는 `python tools/verify-checks.py --only J`.
+- 지원서 작업 파일은 어느 레포에서 불러도 이 레포 `report/<회사>-자소서.md`입니다.
+- 창업계획서 작업 기록은 `report/<폴더>/`, 산출물은 `output/bizplan/<공모전>/`(git 제외)입니다. WGO 역설계 전체 기록은 `report/WGO/2026-12-10-창업계획서-역설계.md`.
+- 이 레포의 슬라이드·상세 문서·포트폴리오 페이지 검사기(`tools/viz-check/page_check.mjs`)는 렌더러에 묶여 있어 레포에 남았습니다. 실패 사례는 `~/.claude/skills/viz-verify/failures/`.
