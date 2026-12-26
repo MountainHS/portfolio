@@ -12,6 +12,7 @@
   const root = document.getElementById('app');
   const html = document.documentElement;
   const errors = [];
+  let elk = '';
   let resolveReady;
   const whenReady = new Promise((r) => { resolveReady = r; });
   const report = () => {
@@ -21,13 +22,14 @@
       page: 'doc', ready: html.dataset.docReady === '1',
       images: { total: imgs.length, broken: imgs.filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.getAttribute('src')),
                 pending: imgs.filter((i) => !i.complete).map((i) => i.getAttribute('src')) },
-      diagrams: { total: figs.length, failed: figs.filter((f) => !f.querySelector('.mermaid svg')).map((f) => f.dataset.label || '') },
+      diagrams: { total: figs.length, failed: figs.filter((f) => !f.querySelector('.mermaid svg')).map((f) => f.dataset.label || ''),
+                  elk },                                                // ELK 배치: ''(쓰지 않음) | 'ok' | 'fallback'(받지 못해 기본 배치)
       errors, strings: PF.stringsReport(),
     };
   };
   window.PFDoc = Object.assign(window.PFDoc || {}, { whenReady: () => whenReady, report });
   // Mermaid가 페이지 load 때 스스로 그리지 않게 맨 먼저 끕니다(아래 await 사이에 load가 오면 기본 설정으로 먼저 그려 버림)
-  if (window.mermaid) mermaid.initialize({ startOnLoad: false, theme: 'default', look: 'classic', layout: 'dagre', securityLevel: 'loose', fontFamily: 'Pretendard, sans-serif' });
+  PF.md.mermaidInit();
   if (PF.guardFileProtocol(root)) { errors.push('file:// — 로컬 서버로 열어야 합니다'); return done(); }
 
   const { esc, inline, link, markNewTab } = PF;
@@ -36,10 +38,12 @@
   const id = Q.get('p');
   const srcPath = (rel) => PF.srcPath(id, rel);
   const deckUrl = (sid = '') => PF.projectUrl(id, sid);
-  const back = `<p>${link({ href: 'index.html', label: '← 포트폴리오로', kind: 'page', cls: 'btn' })}</p>`;
+  const back = `<p>${link({ href: PF.homeUrl, label: '← 포트폴리오로', kind: 'page', cls: 'btn' })}</p>`;
   const headText = new Map();                                        // 제목 요소 → 원문 제목 글자(링크 표시·각주가 붙기 전)
+  const idOf = (a) => decodeURIComponent(a.hash.slice(1));            // 목차 링크 → 제목 id
   const htext = (h) => headText.get(h) ?? h.textContent.trim();
   let releaseHold = null;                                            // 도착한 제목 붙잡기(hold) 해제 함수
+  let pinSection = null;                                             // 고른·도착한 제목을 목차의 '지금 읽는 절'로 붙잡는 함수(trackSection이 넣음)
 
   if (!id) { errors.push('no-project: 주소에 ?p=<폴더 이름>이 없습니다'); PF.notice(root, '프로젝트를 고르세요', `<p>주소 끝에 <code>?p=폴더이름</code>을 붙여 주세요.</p>${back}`); return done(); }
   const [pf] = await Promise.all([PF.loadJSON('data/portfolio.json').catch(() => ({})), PF.loadStrings()]);
@@ -70,7 +74,7 @@
   root.innerHTML = `
     <header class="doc-head">
       <div class="doc-head-in">
-        <p class="crumb">${link({ href: 'index.html', label: T('ui.back'), kind: 'page' })}<span aria-hidden="true">›</span><b>${esc(p.title)} — ${T('name.doc')}</b></p>
+        <p class="crumb">${link({ href: PF.homeUrl, label: T('ui.back'), kind: 'page' })}<span aria-hidden="true">›</span><b>${esc(p.title)} — ${T('name.doc')}</b></p>
         <nav class="head-nav" aria-label="프로젝트 링크">
           ${deckBtn}${ext.join('')}
           <span class="newtab-note">${T('ui.newtab')}</span>
@@ -107,7 +111,7 @@
     </div>
     <div class="doc-fab" role="group" aria-label="빠른 이동"><button type="button" class="fab-toc" aria-haspopup="dialog">${T('name.toc')}</button><a class="fab-top" href="#top" aria-label="맨 위로">↑</a></div>
     <dialog class="toc-dialog" aria-label="문서 목차"><div class="toc-dialog-head"><p class="toc-title">${T('name.toc')}</p><button type="button" class="btn dlg-close">${T('ui.close')}</button></div><div class="toc-links"></div></dialog>
-    <footer class="doc-foot"><span>© ${esc(name)}</span>${link({ href: 'index.html', label: T('ui.back'), kind: 'page' })}</footer>`;
+    <footer class="doc-foot"><span>© ${esc(name)}</span>${link({ href: PF.homeUrl, label: T('ui.back'), kind: 'page' })}</footer>`;
 
   // 좁은 화면(< 720px)에서는 "한눈에" 상자를 접어 둠
   document.getElementById('glance').open = !matchMedia('(max-width: 719.98px)').matches;
@@ -131,11 +135,10 @@
     // ①② md HTML은 먼저 비활성 <template>에 넣고(그 안의 그림은 받지 않음) 상대경로·제목 id를 고친 뒤에 문서에 붙임(PF.md.parse, 슬라이드와 같은 규칙).
     //    제목 id는 GitHub 규칙(PF.slugger), 링크 분류(숨김 "(새 탭)")·인쇄 각주([n])가 섞이기 전의 원문 제목 글자로 계산하고, 그 글자를 목차·레일에도 씀
     const { frag, headings: hs } = PF.md.parse(md, id);
-    const { isRelative, decode } = PF.md;
     const headings = hs.map((h) => { headText.set(h.el, h.text); return h.el; });
 
     // ③ 링크 분류(§5-2)
-    frag.querySelectorAll('a[href]').forEach((a) => classifyMdLink(a, isRelative, decode));
+    frag.querySelectorAll('a[href]').forEach((a) => PF.md.classifyLink(a, { id, doc: p.doc }));
     // ③-2 절 번호·파일:줄 참조 → 링크(이 포크 전용). 코드 블록·제목·기존 링크 안은 그대로
     linkRefs(frag, PF.md.sectionNumbers({ headings: hs }));
     doc.replaceChildren(frag);
@@ -145,8 +148,14 @@
     const resolve = (title) => PF.resolveHeading(list, title)?.el || null;
     window.PFDoc = Object.assign(window.PFDoc || {}, { resolve });
 
-    const tocHtml = headings.filter((h) => h.tagName === 'H2' || h.tagName === 'H3' || h.tagName === 'H4')
-      .map((h) => `<a class="${h.tagName.toLowerCase()}" href="#${esc(h.id)}">${esc(htext(h))}</a>`).join('');
+    // 목차: ##·###은 늘 보이고, ####는 지금 읽는 절의 것만 펼침(trackSection이 .open을 붙임). data-under = 그 위의 ## 또는 ### id
+    const tocHeads = headings.filter((h) => /^H[234]$/.test(h.tagName));
+    let under = '';
+    const tocHtml = tocHeads.map((h) => {
+      const lv = h.tagName.toLowerCase();
+      if (lv !== 'h4') under = h.id;
+      return `<a class="${lv}" href="#${esc(h.id)}"${lv === 'h4' ? ` data-under="${esc(under)}"` : ''}>${esc(htext(h))}</a>`;
+    }).join('');
     document.querySelectorAll('.toc-links').forEach((el) => { el.innerHTML = tocHtml; });
 
     // ⑥ 표 → .table-wrap(스크롤 영역), 그림만 있는 문단 → .pf-figure
@@ -217,7 +226,11 @@
     markPrintWide();
     document.fonts?.addEventListener('loadingdone', markPrintWide);
     if (window.mermaid && figs.length) {                                // 설정(startOnLoad 끔)은 파일 맨 위에서 이미 함
-      try { await mermaid.run({ nodes: doc.querySelectorAll('.mermaid') }); }
+      const nodes = [...doc.querySelectorAll('.mermaid')];
+      const ready = await PF.md.mermaidTexts(nodes.map((d) => d.textContent));
+      ready.texts.forEach((text, i) => { nodes[i].textContent = text; });
+      elk = ready.elk;
+      try { await mermaid.run({ nodes }); }
       catch (err) { console.warn('[doc] Mermaid 렌더 오류:', err); errors.push(`mermaid: ${String(err?.message || err).split('\n')[0].slice(0, 160)}`); }
     } else if (figs.length) errors.push('mermaid: 다이어그램 라이브러리(Mermaid)를 불러오지 못했습니다');
     figs.forEach((fig) => {
@@ -228,10 +241,8 @@
       svg.dataset.naturalWidth = String(natural);
       svg.setAttribute('role', 'img');
       svg.setAttribute('aria-label', fig.dataset.label);
-      svg.querySelectorAll('a[href], a[*|href]').forEach((a) => {           // Mermaid click 링크에도 같은 분류
-        const h = a.getAttribute('href') || a.getAttribute('xlink:href') || '';
-        if (/^https?:/i.test(h)) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); }
-      });
+      PF.md.svgLinks(svg);
+      PF.md.noteInk(svg);
     });
 
     // ⑧ 코드 하이라이트 + 접근성 (다이어그램 원문 pre는 제외)
@@ -261,7 +272,7 @@
     document.querySelector('.print-urls').innerHTML = `<p>${T('doc.print-web')}: ${esc(here.href)}</p><p>${T('name.deck')}: ${esc(deckAbs)}</p>`;
 
     // ⑩ 목차 현재 위치(스크롤 기준) + 레일 "지금 읽는 절"
-    trackSection(headings.filter((h) => h.tagName === 'H2' || h.tagName === 'H3' || h.tagName === 'H4'));
+    trackSection(tocHeads);
 
     // ⑪ 이미지 크게 보기, 다이어그램 크게 보기(같은 페이지 dialog)
     doc.addEventListener('click', (e) => {
@@ -275,23 +286,7 @@
     const pres = [...doc.querySelectorAll('pre')].filter((x) => !x.closest('.mmd-src'));
     pres.forEach((pre) => { fade(pre); pre.addEventListener('scroll', () => fade(pre), { passive: true }); });
     addEventListener('resize', () => pres.forEach(fade));
-  }
-
-  function classifyMdLink(a, isRelative, decode) {
-    const h = a.getAttribute('href') || '';
-    if (/^mailto:/i.test(h)) return;                                  // 메일: target 없음
-    if (h.startsWith('#')) return;                                    // 같은 문서 안: 같은 탭
-    if (/^https?:/i.test(h) || /^[a-z][a-z0-9+.-]*:/i.test(h)) return markNewTab(a);   // 외부
-    if (h.startsWith('/')) return markNewTab(a);
-    if (!isRelative(h)) return;
-    const k = h.indexOf('#');
-    const path = decode(k < 0 ? h : h.slice(0, k)).replace(/^\.\//, '');
-    const frag = k < 0 ? '' : h.slice(k);
-    if (!path || path === p.doc) { a.setAttribute('href', frag || '#top'); return; }      // 자기 문서: 같은 문서 안 앵커
-    const other = /^\.\.\/([^/]+)\/[^/]+\.md$/i.exec(path);
-    if (other) { a.setAttribute('href', `${PF.docUrl(other[1])}${frag}`); return markNewTab(a); }   // 다른 프로젝트의 문서 → 그 상세 문서
-    a.setAttribute('href', srcPath(path) + frag);                      // 그 밖의 상대 파일: 원문 파일
-    markNewTab(a);
+    document.fonts?.addEventListener('loadingdone', () => pres.forEach(fade));   // 코드 글꼴이 늦게 오면 줄 폭이 달라짐
   }
 
   /**
@@ -354,35 +349,86 @@
     });
   }
 
+  // 목차(옆·서랍)의 지금 위치와 레일. list = 목차에 있는 제목(##·###·####)
   function trackSection(list) {
-    const links = new Map([...document.querySelectorAll('#toc-links a')].map((a) => [decodeURIComponent(a.hash.slice(1)), a]));
+    const links = new Map();                                         // 제목 id → 그 제목의 링크들(옆 목차, 서랍)
+    document.querySelectorAll('.toc-links a').forEach((a) => { const k = idOf(a); links.set(k, [...(links.get(k) || []), a]); });
+    const all = [...links.values()].flat();
     const tocBox = document.getElementById('toc');
     const nowTitle = document.querySelector('#rail-now .now-title');
     const nowBody = document.querySelector('#rail-now .now-body');
     let cur, t = 0;
-    const parentH2 = (h) => { let i = list.indexOf(h); while (i >= 0 && list[i].tagName !== 'H2') i--; return list[i] || null; };
+    let pin = null, settling = 0;                                    // 붙잡은 제목 · 스크롤이 멈추기를 기다리는 타이머
+    let over = false;                                                // 마우스가 옆 목차 위에 있음
+    const level = (h) => +h.tagName[1];
+    const shut = (h) => h.closest('details:not([open]) > :not(summary)');   // 접힌 상자 안 제목: 펼쳤을 때의 자리를 돌려줘 뒤 절과 겹치므로 지금 읽는 절로 세지 않음
+    const parents = (h) => {                                         // 그 위의 ##·### (레일에 함께 적음: '개요' 같은 이름이 되풀이되므로)
+      const out = [];
+      for (let i = list.indexOf(h) - 1, lv = level(h); i >= 0 && lv > 2; i--) if (level(list[i]) < lv) { out.unshift(list[i]); lv = level(list[i]); }
+      return out;
+    };
     const update = () => {
       t = 0;
-      let c = null;
-      for (const h of list) { if (h.getBoundingClientRect().top <= 120) c = h; else break; }
+      let c = pin;
+      if (!c) for (const h of list) {
+        if (shut(h)) continue;
+        if (h.getBoundingClientRect().top <= 120) c = h; else break;
+      }
       if (c === cur && cur !== undefined) return;
       cur = c;
-      links.forEach((a) => { a.classList.remove('active'); a.removeAttribute('aria-current'); });
+      const mine = links.get(c?.id) || [], group = mine[0]?.dataset.under ?? c?.id;   // 펼칠 묶음: ####이면 그 위 제목, ##·###이면 자기
+      const focus = document.activeElement?.dataset.under;           // 키보드 초점이 있는 묶음은 접지 않음
+      all.forEach((a) => {
+        const on = mine.includes(a), u = a.dataset.under;
+        a.classList.toggle('active', on);
+        if (on) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
+        if (u !== undefined) a.classList.toggle('open', u === group || u === focus || (over && a.classList.contains('open')));
+      });
       if (!c) { nowTitle.textContent = PF.t('doc.start'); nowBody.innerHTML = `<p class="now-none">${T('doc.now-none')}</p>`; return; }
-      const a = links.get(c.id);
-      if (a) {
-        a.classList.add('active'); a.setAttribute('aria-current', 'location');
-        if (tocBox && tocBox.scrollHeight > tocBox.clientHeight) {
-          const top = a.offsetTop, bottom = top + a.offsetHeight;
-          if (top < tocBox.scrollTop + 40 || bottom > tocBox.scrollTop + tocBox.clientHeight - 40) tocBox.scrollTop = Math.max(0, top - tocBox.clientHeight / 3);
-        }
+      const a = mine.find((x) => tocBox.contains(x));
+      if (a && !over && tocBox.scrollHeight > tocBox.clientHeight) {   // 마우스가 목차 위에 있으면 목차를 움직이지 않음
+        const top = a.offsetTop, bottom = top + a.offsetHeight;
+        if (top < tocBox.scrollTop + 40 || bottom > tocBox.scrollTop + tocBox.clientHeight - 40) tocBox.scrollTop = Math.max(0, top - tocBox.clientHeight / 3);
       }
       nowTitle.textContent = htext(c);
-      const h2 = parentH2(c);
-      nowBody.innerHTML = h2 && h2 !== c ? `<p class="now-parent">${esc(htext(h2))}</p>` : '';
+      nowBody.innerHTML = parents(c).map((h) => `<p class="now-parent">${esc(htext(h))}</p>`).join('');
     };
-    addEventListener('scroll', () => { if (!t) t = setTimeout(update, 60); }, { passive: true });   // rAF 대신 setTimeout(가려진 창에서도 동작)
-    addEventListener('resize', () => { cur = undefined; update(); });
+    const redo = () => { cur = undefined; update(); };
+    // 누르려던 줄이 움직이지 않게: 마우스가 옆 목차 위에 있는 동안은 펼치기만 하고 접지 않음
+    tocBox.addEventListener('pointerenter', (e) => { over = e.pointerType === 'mouse'; });
+    // 키로 읽어 놓은 뒤(free) 다시 고를 때
+    tocBox.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) over = true; });
+    tocBox.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') over = true; });
+    tocBox.addEventListener('pointerleave', () => { if (over) { over = false; redo(); } });
+    // 목차에서 고르거나 주소로 도착한 제목은 스크롤이 멈출 때까지 '지금 읽는 절'로 붙잡음(지나가는 절마다 목차가 움직이지 않게).
+    //   멈춘 자리가 그 제목이면 그대로 둠 → 화면 위까지 올라올 수 없는 맨 끝 절도 맞음. 그 뒤의 스크롤에서 놓음
+    //   화면이 잠깐 멈추면 타이머가 스크롤 신호보다 먼저 울리므로, 스크롤 없이 두 번 이어서 울려야 멈춘 것으로 봄
+    const settle = (again = true) => {
+      clearTimeout(settling);
+      settling = setTimeout(() => {
+        if (again) { settle(false); return; }
+        settling = 0;
+        const y = pin?.getBoundingClientRect().top, bottom = scrollY + innerHeight >= html.scrollHeight - 2;
+        if (pin && (y < 0 || (y > 120 && !bottom))) { pin = null; update(); }
+      }, 150);
+    };
+    pinSection = (el) => {                                           // el이 목차에 없는 제목(#·#####)이면 바로 앞의 목차 제목
+      pin = list.filter((h) => h === el || (h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING && !shut(h))).pop() || null;
+      settle(); update();
+    };
+    // 읽는 사람이 직접 움직이면 둘 다 바로 놓음(목차 위에 마우스를 둔 채 키로 읽을 때도 지금 읽는 절이 보이게)
+    const free = (e) => {
+      if (e.type === 'keydown' && /^(Tab|Shift|Control|Alt|Meta|Enter)$/.test(e.key)) return;
+      pin = null; clearTimeout(settling); settling = 0;
+      if (over && !tocBox.contains(e.target)) { over = false; redo(); }
+    };
+    ['wheel', 'touchstart', 'keydown'].forEach((k) => addEventListener(k, free, { capture: true, passive: true }));
+    addEventListener('pointerdown', (e) => { if (settling && !e.target.closest?.('.toc-links')) free(e); }, { capture: true, passive: true });   // 스크롤 도중 막대를 잡음
+    addEventListener('scroll', () => {
+      if (settling) settle(); else pin = null;
+      if (!t) t = setTimeout(update, 60);                            // rAF 대신 setTimeout(가려진 창에서도 동작)
+    }, { passive: true });
+    addEventListener('resize', () => { if (pin) settle(); redo(); });    // 창이 낮아져 붙잡은 제목이 화면 밖으로 나갈 수 있음
     update();
   }
 
@@ -417,14 +463,15 @@
   function ready() {
     // 목차 서랍(< 1200px): 같은 탭, 고르면 닫힘
     const dlg = document.querySelector('.toc-dialog');
-    document.querySelector('.fab-toc').addEventListener('click', () => dlg.showModal());
+    document.querySelector('.fab-toc').addEventListener('click', () => { dlg.showModal(); dlg.querySelector('a.active')?.scrollIntoView({ block: 'center', behavior: 'instant' }); });   // 지금 위치에서 열림
     dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('.dlg-close') || e.target.closest('a')) dlg.close(); });
 
     // 딥링크: #sec=<절 제목> → 정규 앵커 #<slug>로 바꾸고 도착 강조, 그냥 #<slug>(슬라이드·옛 주소)도 도착 강조
     const flash = (el) => { el.classList.add('arrive'); setTimeout(() => el.classList.remove('arrive'), 2100); };
     const arrive = (el) => {
+      for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;   // 접힌 상자 안의 제목으로 열었으면 펼침
       el.scrollIntoView({ block: 'start', behavior: 'instant' });
-      flash(el); hold(el);
+      flash(el); hold(el); pinSection?.(el);
     };
     const hashText = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return location.hash.slice(1); } };
     const raw = hashText();
@@ -435,8 +482,10 @@
       const el = document.getElementById(raw);
       if (el) arrive(el); else if (raw !== 'top') console.warn('[doc] 조각에 맞는 제목이 없음 → 맨 위:', raw);
     }
+    // 목차에서 같은 줄을 다시 눌러도(주소가 그대로라 hashchange가 없음) 붙잡음
+    document.querySelectorAll('.toc-links').forEach((box) => box.addEventListener('click', (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; /* 새 탭·새 창으로 열기 */ const a = e.target.closest('a'), el = a && document.getElementById(idOf(a)); if (el) pinSection?.(el); }));
     // 같은 문서 안 이동(목차·앵커): 브라우저가 옮긴 뒤 도착 강조 + 붙잡기
-    addEventListener('hashchange', () => { const el = document.getElementById(hashText()); if (el && el.matches('h1,h2,h3,h4,h5,h6')) { flash(el); hold(el); } });
+    addEventListener('hashchange', () => { const el = document.getElementById(hashText()); if (el && el.matches('h1,h2,h3,h4,h5,h6')) { flash(el); hold(el); pinSection?.(el); } });
   }
 
   // 도착한 제목 붙잡기 — md 그림에는 크기 정보가 없어서, 제목에 도착한 뒤 위쪽 그림이 늦게 들어오면 제목이 화면 아래로 밀립니다
@@ -459,7 +508,7 @@
     };
     const fix = () => {
       const want = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
-      if (Math.abs(el.getBoundingClientRect().top - want) > 1) el.scrollIntoView({ block: 'start', behavior: 'instant' });
+      if (Math.abs(el.getBoundingClientRect().top - want) > 1) { el.scrollIntoView({ block: 'start', behavior: 'instant' }); pinSection?.(el); }
       if (!pending()) stop();
     };
     function onMedia(e) { if (e.target instanceof HTMLImageElement) fix(); }
@@ -478,7 +527,9 @@
   function done() {
     (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
       html.dataset.docReady = '1'; resolveReady(report());
-      if (new URLSearchParams(location.search).get('pf-audit') === '1') writeAudit();
+      const q = new URLSearchParams(location.search);
+      if (q.get('pf-audit') === '1') writeAudit();
+      if (q.get('p')) PF.staleBar([q.get('p')]);                         // 미리보기에서만: 빌드한 뒤 문서가 바뀌었으면 알림
     });
   }
   // ?pf-audit=1(headless 점검용): 그림까지 받은 뒤(최대 15초) #pf-audit에 report()의 base64 JSON — 슬라이드·포트폴리오 페이지와 같은 형식

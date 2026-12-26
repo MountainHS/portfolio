@@ -8,7 +8,7 @@
   --b-bg: #F8FAFC; --b-ink: #1A2029; --b-muted: #546779; --b-accent: #17628B; --b-line: #D7E2E9;
   --b-card: #FFFFFF; --b-soft: #EAF2F7; --b-shadow: 0 4px 14px #1534520a;
   --sans: 'Pretendard', 'Noto Sans KR', system-ui, -apple-system, 'Malgun Gothic', sans-serif;
-  --mono: 'JetBrains Mono', 'D2Coding', Consolas, monospace;
+  --mono: 'JetBrains Mono', 'D2Coding', 'PF Code Gap', Consolas, monospace;
   --wrap: 1150px; --pad: 36px;
   color-scheme: light;
 }
@@ -75,6 +75,12 @@ code { font-family: var(--mono); font-size: .88em; background: var(--b-soft); pa
 .hero-side p { margin: .65em 0; }
 .hero-side .meta { font-size: 12px; color: var(--b-muted); margin-bottom: 0; }
 
+/* 이력(학력·수상·도구, 원본 템플릿의 선택 칸): profile.md에 적은 사람만 */
+.resume { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin-top: 16px; font-size: 13px; }
+.resume > div { display: contents; }
+.resume dt { grid-column: 1; color: var(--b-muted); }
+.resume dd { grid-column: 2; font-weight: 600; }
+
 /* ── 프로젝트 카드 ── */
 .sec { scroll-margin-top: 24px; }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
@@ -113,8 +119,15 @@ code { font-family: var(--mono); font-size: .88em; background: var(--b-soft); pa
 .feat img { width: 100%; height: 116px; object-fit: contain; background: #20242a; margin-bottom: 10px; border-radius: 4px; }
 .feat h4 { font-size: 15px; line-height: 1.35; margin-top: 2px; }
 .feat .what { margin: 6px 0 10px; color: var(--b-muted); }
+.feat .why { margin: 0 0 12px; padding-left: 10px; border-left: 2px solid var(--b-line); color: var(--b-muted); }
+.feat .why b:first-child { margin-right: 6px; color: var(--b-accent); }
 .pill { margin-top: auto; align-self: flex-start; display: inline-flex; align-items: center; font-size: 12px; font-weight: 700; text-decoration: none;
         padding: 5px 10px; border: 1px solid var(--b-line); border-radius: 4px; }
+
+/* 기타 프로젝트(원본 템플릿의 선택 칸): 문서가 없는 작품 한 줄씩 */
+#others { padding-top: 40px; }
+.others li { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 12px 0; border-top: 1px solid var(--b-line); font-size: 14px; }
+.others p { flex: 1 1 20em; color: var(--b-muted); }
 
 /* ── 기술 역량 ── */
 #stack { padding: 40px 0; }

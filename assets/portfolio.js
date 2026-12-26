@@ -1,4 +1,4 @@
-// 포트폴리오 페이지(index.html) — 아래로 읽는 한 페이지 + A4 인쇄(제출 PDF)
+// 포트폴리오 페이지(index.html, 늘 이 페이지가 열리는 고정 주소는 portfolio.html) — 아래로 읽는 한 페이지 + A4 인쇄(제출 PDF)
 //   [포크] B안 순서: 머리(인사·자기소개·개발 분야) → 프로젝트 카드 3열 → 프로젝트 상세 패널(기능마다 그림·설명·[슬라이드 열기]) → 기술 스택 → 연락처
 //   프로젝트는 data/portfolio.json의 projects 순서대로 표시합니다.
 //   모든 글은 data/portfolio.json·data/projects/*.json 값 그대로입니다. 절 이름·버튼 같은 UI 문구는 문구 표(PF.t, assets/strings.js + theme/strings.tsv)에서 옵니다.
@@ -10,14 +10,17 @@
   const { esc, inline, isUrl, shortUrl, link, t } = PF;
   const T = (k, v) => esc(t(k, v));                                    // HTML에 넣는 문구
   const pad2 = (n) => String(n).padStart(2, '0');
-  const info = { errors: [], sections: [], projects: 0 };
+  const info = { errors: [], sections: [], projects: 0, profile: { education: 0, awards: 0, tools: 0, others: 0 } };
   html.dataset.pfReady = 'no';
   // 처음 주소로 도착한 절, 또는 새로고침 전 스크롤 위치. 글꼴·그림이 늦게 와 위치가 밀리면 settle()에서 한 번 더 맞춤(그사이 사용자가 움직이지 않았을 때만)
   let arrived = '', restoreY = null, userMoved = false;
   ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach((t) => addEventListener(t, () => { userMoved = true; }, { once: true, passive: true }));
-  const POS = `pf-portfolio-y:${location.pathname}`;                 // 새로고침해도 읽던 곳으로(내용을 늦게 그려 브라우저가 스스로 되돌리지 못함)
+  const POS = `pf-portfolio-y:${location.pathname}`;                 // 새로고침하거나 뒤로·앞으로 와도 읽던 곳으로(내용을 늦게 그려 브라우저가 스스로 되돌리지 못함)
   try { history.scrollRestoration = 'manual'; } catch { /* 그대로 */ }
-  addEventListener('pagehide', () => { try { sessionStorage.setItem(POS, String(Math.round(scrollY))); } catch { /* 저장소 막힘 */ } });
+  let drawn = false;                                                   // 다 그리기 전에 떠나면 0이 저장되지 않게
+  const back = ['reload', 'back_forward'].includes(performance.getEntriesByType?.('navigation')[0]?.type);
+  if (!back) { try { sessionStorage.removeItem(POS); } catch { /* 저장소 막힘 */ } }
+  addEventListener('pagehide', () => { if (drawn) try { sessionStorage.setItem(POS, String(Math.round(scrollY))); } catch { /* 저장소 막힘 */ } });
   let resolveReady;
   const ready = new Promise((r) => { resolveReady = r; });
   window.PFPage = { whenReady: () => ready, report };
@@ -31,9 +34,11 @@
     if (PF.guardFileProtocol(root)) { info.errors.push('file:// — 로컬 서버로 열어야 합니다'); return; }
     let pf;
     const strings = PF.loadStrings();                                   // 실패해도 기본 문구(던지지 않음)
-    try { pf = await PF.loadJSON('data/portfolio.json'); }
+    try { pf = (await window.PFData) || await PF.loadJSON('data/portfolio.json'); }   // PFData: index.html 머리에서 먼저 받아 둔 것(없거나 실패했으면 여기서 받음)
     catch (err) { info.errors.push(`data/portfolio.json: ${err && err.message || err}`); PF.noData(root, err); return; }
+    if (await window.PFHome) await new Promise(() => {});              // 첫 화면이 custom/이라 넘어가는 중 → 그리지 않음
     PF.applyTheme(pf.settings?.accent);
+    info.all = pf.projects || [];
     const projects = (await Promise.all((pf.projects || []).map((id) => PF.loadJSON(`data/projects/${encodeURIComponent(id)}.json`)
       .catch((err) => {                                                 // 그 프로젝트만 빼고 그리되, 점검(report().errors)에는 남김 — 조용히 사라지지 않게
         console.warn('[portfolio] 프로젝트 데이터 없음:', err.message);
@@ -44,10 +49,11 @@
     render(pf, projects);
     bind();
     arrived = go(projects);                                            // 내용을 그린 뒤라 브라우저가 처음 주소의 절로 스스로 가지 못함
-    if (!arrived && performance.getEntriesByType?.('navigation')[0]?.type === 'reload') {
-      try { restoreY = +sessionStorage.getItem(POS) || null; } catch { /* 저장소 막힘 */ }
-      if (restoreY) scrollTo({ top: restoreY, behavior: 'instant' });
+    if (back) {                                                        // 주소에 #절이 있어도 읽던 곳이 먼저(맨 위 = 0도 읽던 곳)
+      try { const y = sessionStorage.getItem(POS); if (y !== null) restoreY = +y; } catch { /* 저장소 막힘 */ }
+      if (restoreY !== null) { arrived = ''; scrollTo({ top: restoreY, behavior: 'instant' }); }
     }
+    drawn = true;
     addEventListener('hashchange', () => go(projects));                // 같은 페이지에서 예전 주소(#s=…)를 붙여 넣은 경우
   }
 
@@ -86,7 +92,13 @@
     document.title = `${prof.name ? prof.name + ' · ' : ''}${t('name.portfolio')}`;
     document.querySelector('.skip-link')?.replaceChildren(t('ui.skip'));
     const profLinks = (prof.links || []).filter((l) => isUrl(l.url));
-    // 인쇄(PDF)에서는 버튼 대신 칠 수 있는 주소를 보여 줌. rows: [이름, 보이는 주소, 링크, 종류]
+    // 선택 칸(이력·기타 프로젝트): 배열이 아니거나 글자가 아닌 값은 건너뜀(같은 이름의 칸을 다른 모양으로 써 온 레포에서도 멈추지 않게)
+    const isText = (v) => typeof v === 'string' && v.trim() !== '';
+    const texts = (v) => (Array.isArray(v) ? v : []).filter(isText);
+    const edu = texts(prof.education), awards = texts(prof.awards), tools = texts(prof.tools);
+    const facts = [[t('page.education'), edu], [t('page.awards'), awards], [t('page.tools'), tools]].filter(([, l]) => l.length);
+    const others = (Array.isArray(pf.others) ? pf.others : []).filter((o) => isText(o?.title));
+    // 인쇄(PDF)에서는 버튼 대신 칠 수 있는 주소를 보여 줌. rows: [이름, 보이는 주소, 링크, 종류] — PDF에서는 눌러도 열림(링크 규칙은 PF.link 그대로, ↗는 인쇄에서 숨김)
     const printUrls = (rows) => rows.length ? `<dl class="print-only purls">${rows.map(([k, u, href, kind]) => `<div><dt>${esc(k)}</dt><dd class="url">${href
       ? link({ href, label: esc(u), kind }) : esc(u)}</dd></div>`).join('')}</dl>` : '';
     const skills = pf.skills || [];
@@ -103,6 +115,7 @@
         <h1>${T('page.hello')}<br><span class="nm">${T('page.hello-name', { name: nameT })}</span></h1>
         ${prof.headline ? `<p class="headline">${inline(prof.headline)}</p>` : ''}
         ${prof.intro ? `<div class="about">${prof.intro.split(/\n+/).filter((l) => l.trim()).map((l) => `<p>${inline(l)}</p>`).join('')}</div>` : ''}
+        ${facts.length ? `<dl class="resume">${facts.map(([k, l]) => `<div><dt>${esc(k)}</dt>${l.map((x) => `<dd>${inline(x)}</dd>`).join('')}</div>`).join('')}</dl>` : ''}
         <div class="links no-print">${[link({ href: '#contact', label: T('page.contact-cta'), kind: 'anchor' }),
           prof.email && link({ href: `mailto:${prof.email}`, label: esc(prof.email), kind: 'mail' }),
           isUrl(prof.github) && link({ href: prof.github, label: 'GitHub' }), ...profLinks.map((l) => link({ href: l.url, label: esc(l.label) }))].filter(Boolean).join('')}</div>
@@ -118,6 +131,10 @@
     // ③ 프로젝트 상세: 카드와 같은 순서
     if (projects.length) out.push(`<section class="sec details" aria-labelledby="details-t"><p class="eyebrow">${T('en.details')}</p>
       <h2 class="sec-t" id="details-t">${T('page.details')}</h2>${projects.map((p) => detail(p, printUrls)).join('')}</section>`);
+
+    // ③-2 기타 프로젝트(원본의 선택 칸, 적은 사람만): 문서가 없는 작품을 한 줄씩
+    if (others.length) out.push(`<section id="others" class="sec"><h2 class="sec-t">${T('page.others')}</h2><ul class="others">${others.map((o) => `<li><b>${inline(o.title)}</b>${isText(o.desc) ? `<p>${inline(o.desc)}</p>` : ''}${isText(o.url) && isUrl(o.url)
+      ? link({ href: o.url, label: `<span class="url">${esc(shortUrl(o.url))}</span>` }) : ''}</li>`).join('')}</ul></section>`);
 
     // ④ 기술 역량: 키워드 목록과 중복 없는 근거 프로젝트 링크
     if (skills.length) out.push(`<section id="stack" class="sec"><p class="eyebrow">${T('en.capabilities')}</p><h2 class="sec-t">${T('page.stack')}</h2>
@@ -144,6 +161,7 @@
     root.querySelectorAll('img').forEach((i) => { if (!i.hasAttribute('loading')) i.loading = 'lazy'; i.decoding = 'async'; });
     info.sections = [...root.querySelectorAll('main > section[id], main > footer[id], .details > article[id]')].map((s) => s.id);
     info.projects = projects.length;
+    info.profile = { education: edu.length, awards: awards.length, tools: tools.length, others: others.length };
   }
 
   // 카드 메타 칸 값: '기간'(2026.10.15 — 11.03 …) → 연도 2026 · 개발 기간 10.15–11.03, 엔진 = 태그 중 Unity로 시작하는 것
@@ -182,7 +200,7 @@
       const cap = typeof h.image?.caption === 'string' ? h.image.caption : h.image?.caption?.text || '';
       const size = h.image?.w && h.image?.h ? ` width="${h.image.w}" height="${h.image.h}"` : '';
       const img = h.image?.src ? `<img src="${esc(PF.srcPath(p.id, h.image.src))}" alt="${esc(cap || h.title)}"${size}>` : '';
-      return `<li class="feat" data-fi="${i}">${img}<p class="eyebrow">${pad2(i + 1)}</p><h4>${inline(h.title)}</h4>${h.what ? `<p class="what">${inline(h.what)}</p>` : ''}
+      return `<li class="feat" data-fi="${i}">${img}<p class="eyebrow">${pad2(i + 1)}</p><h4>${inline(h.title)}</h4>${h.what ? `<p class="what">${inline(h.what)}</p>` : ''}${h.why ? `<p class="why"><b>${T('page.feature-why')}</b>${inline(h.why)}</p>` : ''}
         ${link({ href: PF.projectUrl(p.id, PF.deckSceneFor(p, h.section)), label: T('page.see-in-deck'), kind: 'page', cls: 'pill no-print',
           attrs: `aria-label="${esc(PF.normTitle(h.title))} — ${T('page.see-in-deck')} (새 탭)"` })}</li>`;
     }).join('');
@@ -252,17 +270,19 @@
     if (!userMoved) {                                                  // 글꼴이 바뀌며 절 높이가 달라져 도착 위치가 밀린 만큼 다시 맞춤
       const el = arrived && document.getElementById(arrived);
       if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' });
-      else if (restoreY) scrollTo({ top: restoreY, behavior: 'instant' });
+      else if (restoreY !== null) scrollTo({ top: restoreY, behavior: 'instant' });
     }
     html.dataset.pfReady = 'yes';
     resolveReady(report());
     if (new URLSearchParams(location.search).get('pf-audit') === '1') writeAudit();
+    if (info.all) PF.staleBar(info.all, { profile: true });            // 미리보기에서만: 빌드한 뒤 문서나 profile.md가 바뀌었으면 알림
   }
 
   function report() {
     const imgs = [...document.images];
     return {
       page: 'portfolio', ready: html.dataset.pfReady, sections: info.sections, projects: info.projects,
+      profile: info.profile,                                           // 이력·기타 프로젝트에서 그릴 수 있는 개수(적었는데 0이면 데이터의 모양이 다른 것)
       images: { total: imgs.length, broken: imgs.filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.getAttribute('src')),
                 pending: imgs.filter((i) => !i.complete).map((i) => i.getAttribute('src')) },
       deckLinks: [...document.querySelectorAll('.features a.pill')].map((a) => a.getAttribute('href')),

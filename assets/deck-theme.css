@@ -24,7 +24,7 @@
   --code-bg: var(--t-code-bg, #111116); --ok: #1B7A4B; --ok-ink: color-mix(in srgb, #2BB673 70%, var(--ink)); --diagram-bg: var(--t-diagram, #F4F5FA);
   --sans: 'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --display: var(--t-display, 'Montserrat'), var(--sans);
-  --mono: 'D2Coding', Consolas, monospace;
+  --mono: 'D2Coding', 'PF Code Gap', Consolas, monospace;
   color-scheme: var(--t-scheme, dark);
 }
 body { font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
@@ -38,6 +38,8 @@ body { font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: anti
 .pf-newtab-icon { display: inline-block; width: .72em; height: .72em; margin-left: .22em; vertical-align: .02em; flex: none; opacity: .85; }
 /* 강조 그러데이션 글자(영문 라벨). background-image는 그러데이션뿐이라 감사(bg-image = url())에 걸리지 않음 */
 .pf-eyebrow, .fe-k, .ch-no { background: var(--grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+/* 인쇄(PDF)는 단색 글자: 글자 모양으로 오린 그러데이션을 Windows 기본 PDF 엔진 등이 글자 없는 색 막대로 그림(portfolio.css·doc.css의 인쇄와 같은 처리) */
+@media print { .pf-eyebrow, .fe-k, .ch-no { background: none; -webkit-text-fill-color: currentColor; } }
 /* 영문 라벨 글꼴(--display)의 숫자는 늘 같은 높이로(세리프 글꼴의 낮은 숫자 01 → o1 방지) */
 .pf-eyebrow, .fe-k, .ch-no, .toc-h { font-variant-numeric: lining-nums; }
 
@@ -231,6 +233,8 @@ table.kv td.role { color: var(--accent-ink); font-weight: 800; }
 .pf-sizing .dk-side { align-items: stretch; grid-template-rows: minmax(0, 1fr); }
 .dk-stack { grid-template-rows: auto auto; gap: 20px; }
 .pf-sizing .dk-stack { grid-template-rows: minmax(0, 1fr) auto; }
+.dk-stack.flip > .vis { order: 2; }   /* 고른 배치 bottom: 글이 위, 시각 자료가 아래 */
+.pf-sizing .dk-stack.flip { grid-template-rows: auto minmax(0, 1fr); }
 .dk-text { align-content: center; }
 .dk-result-rows { gap: 16px; grid-template-rows: repeat(2, minmax(0, 1fr)); height: 320px; }
 .result-row { display: grid; grid-template-columns: 230px minmax(0, 1fr); align-items: center; gap: 26px; padding: 24px 32px; background: var(--card); border: 1px solid var(--line); border-radius: calc(var(--radius) * .7); }
@@ -266,6 +270,7 @@ table.md-table td { padding: 7px 11px; border-bottom: 1px solid var(--line); ver
 table.md-table tbody tr:nth-child(even) td { background: var(--zebra); }
 table.md-table code { font-size: max(.86em, 12px); }   /* 머리 칸(13px) 안 코드도 코드 하한 12px 아래로 내려가지 않게 */
 table.md-table img { max-height: 120px; max-width: 100%; height: auto; }   /* width·height 속성(렌더러가 미리 잰 크기)으로 불러오기 전에도 자리를 잡음 */
+table.md-table[data-pics] img { max-height: none; margin: 0 auto; }        /* 그림만 든 표: 높이는 fitVisuals가 정함(PF.tableImgHeight) */
 .vbox[data-kind] > .pf-vband { min-width: 0; }                         /* 그림 상자 안 띠는 상자 폭에 맞춰 꺾임(높이는 fitVisuals가 다시 잼) */
 .cards { display: grid; gap: 12px; align-content: center; min-width: 0; }
 .cards.row { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); align-items: stretch; }
@@ -287,6 +292,7 @@ table.md-table img { max-height: 120px; max-width: 100%; height: auto; }   /* wi
 .fstep p { font-size: 15px; line-height: 1.58; color: var(--ink); }
 .fstep.res { background: color-mix(in srgb, var(--ok) 16%, var(--card)); border-color: color-mix(in srgb, var(--ok) 50%, var(--card)); }
 .flow.col .fstep { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 12px; align-items: start; padding: 11px 14px; }
+.flow.col .fstep > p:only-child { grid-column: 1 / -1; }                /* 라벨이 없는 카드: 라벨 자리를 비워 두지 않고 카드 폭 전체 */
 .flow.col .fstep .labelchip { justify-content: center; }
 .scr-row { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 22px; }
 .pf-sizing .scr-row { align-items: stretch; }
@@ -309,9 +315,9 @@ table.md-table img { max-height: 120px; max-width: 100%; height: auto; }   /* wi
 .dk-cycle { align-content: center; }
 .cycle-edge > path { fill: none; stroke: var(--accent); stroke-width: 2; }
 .cycle-edge-label { height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 16px; line-height: 1.45; color: var(--muted); word-break: keep-all; }
-.dk-side-notes { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; }
+.dk-side-notes { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; }
 .dk-side-notes > .cards { grid-template-columns: minmax(0, 1fr); align-content: start; align-self: center; }
-.pf-sizing .dk-side-notes { grid-template-rows: minmax(0, 1fr); }
+.pf-sizing .dk-side-notes { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
 .dk-side-notes > .vis { align-self: stretch; justify-content: center; }
 .point-label-flow { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 40px; }
 .point-label-flow li { position: relative; width: 88%; padding: 20px; text-align: center; border: 1px solid var(--accent); border-radius: 6px; background: var(--card); font-size: 18px; font-weight: 700; }
@@ -378,7 +384,7 @@ table.md-table img { max-height: 120px; max-width: 100%; height: auto; }   /* wi
 .pf-sizing .dk-pair { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
 .dk-pair > .vis { align-items: flex-start; justify-content: flex-start; }
 .dk-pair .md-table code { white-space: nowrap; }
-.dk-visual-notes { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; }
+.dk-visual-notes { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: center; }
 .pf-sizing .dk-visual-notes { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
 .dk-visual-notes > .vis { justify-content: center; }
 .dk-visual-notes > .cards { grid-template-columns: minmax(0, 1fr); align-content: start; align-self: center; }

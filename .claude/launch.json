@@ -6,6 +6,18 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["edit-server.py", "4600"],
       "port": 4600
+    },
+    {
+      "name": "portfolio-py",
+      "runtimeExecutable": "py",
+      "runtimeArgs": ["-m", "http.server", "4600"],
+      "port": 4600
+    },
+    {
+      "name": "portfolio-powershell",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".claude/skills/portfolio-build/serve.ps1"],
+      "port": 4600
     }
   ]
 }

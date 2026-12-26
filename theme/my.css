@@ -1,0 +1,40 @@
+/* ─────────────────────────────────────────────────────────────
+   내 CSS (theme/my.css) — 글자 크기·여백·칸 배치를 직접 바꾸는 파일
+   포트폴리오 페이지·슬라이드·상세 문서가 맨 마지막에 싣습니다. 지금은 아무것도 바꾸지 않습니다.
+   이 파일은 /portfolio-update가 건드리지 않습니다(템플릿을 업데이트해도 내가 쓴 것이 남음).
+   색·모서리·영문 글꼴은 /portfolio-theme(theme/theme.css)로 바꿉니다.
+
+   쓰는 법
+   · 아래 예시는 앞뒤의 주석 표시를 지우면 바로 적용됩니다. 값을 바꿔 저장하고 새로고침하세요.
+   · 규칙마다 앞에 페이지 이름을 붙이세요. 같은 이름의 클래스가 여러 페이지에 있어, 빼면 다른 페이지까지 바뀝니다.
+       [data-page="portfolio"] 포트폴리오 페이지 · [data-page="slides"] 슬라이드 · [data-page="doc"] 상세 문서
+   · 클래스 이름은 브라우저에서 바꾸고 싶은 곳을 우클릭 → [검사]로 봅니다. Claude에게 "소개 글을 더 크게"처럼 말해도 됩니다.
+
+   하지 말 것 네 가지
+   1. 슬라이드 규칙에 #deck · .pf-cur 쓰기 → 글자 크기를 잴 때는 적용되지 않아 내용이 잘립니다.
+   2. 포트폴리오 페이지 규칙을 @media screen 밖에 쓰기 → 제출 PDF의 쪽수가 늘거나 어두운 바탕으로 인쇄됩니다.
+   3. 슬라이드에 배경 그림 넣기 → 장면마다 빨간 숫자가 떠서 정말 잘린 곳을 찾기 어렵습니다.
+   4. 포트폴리오 페이지의 단 나눔·px 칸 폭을 화면 크기 조건 없이 쓰기 → 휴대폰에서 옆으로 넘칩니다.
+      아래처럼 @media screen and (min-width: 760px) 안에 쓰세요.
+   고친 뒤에는 슬라이드 아래 띠에 빨간 숫자가 없는지, 포트폴리오 페이지가 휴대폰 폭에서 옆으로 밀리지 않는지 확인하세요.
+   ───────────────────────────────────────────────────────────── */
+
+/* ── 포트폴리오 페이지: 화면에만 적용(제출 PDF는 그대로) ── */
+@media screen {
+  /* [data-page="portfolio"] .tagline { font-size: 20px; } */
+  /* [data-page="portfolio"] .about p { font-size: clamp(18px, 2.3vw, 24px); line-height: 1.8; } */
+}
+@media screen and (min-width: 760px) {
+  /* [data-page="portfolio"] .glance > li { grid-template-columns: 280px minmax(0, 1fr) 200px; } */
+}
+
+/* ── 슬라이드: PDF와 PPTX도 화면 그대로라 @media screen 안에 넣지 않습니다 ──
+   글자를 키우면 자리가 모자란 장면은 촘촘한 틀(.dk.tight, 카드 글자 15px)로 바뀌어 그 장면만 작게 보일 수 있습니다. */
+/* [data-page="slides"] .ncard p { font-size: 18px; } */
+/* [data-page="slides"] .ncard { padding: 20px 22px; } */
+
+/* ── 상세 문서: 화면에만 적용(인쇄는 그대로) ── */
+@media screen {
+  /* [data-page="doc"] .md h2 { font-size: 28px; } */
+  /* [data-page="doc"] .md p { line-height: 2; } */
+}

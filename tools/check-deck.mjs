@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { checkDeckPage, readPrintDeck } from './deck-checks.mjs';
 
-const usage = 'node tools/check-deck.mjs <project-id> | --all [--url <local preview>] [--browser <path>] [--output <json>] [--print] [--pdf <path>]';
+const usage = 'node tools/check-deck.mjs <project-id> | --all [--url <local preview>] [--browser <path>] [--output <json>] [--print] [--pdf <path>] [--aliases none|<n>/<total>]';
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const probes = ['swapped-layout', 'missing-highlight', 'missing-code', 'wrong-code-text', 'wrong-retro-pair', 'uneven-link-card', 'uneven-screen-cell', 'uneven-paired-row', 'scene-count-toc', 'code-stack', 'diagram-card-overlap'];
 
@@ -16,7 +16,7 @@ export async function run(args, { flatReport = false } = {}) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
     all: { type: 'boolean' }, url: { type: 'string' }, browser: { type: 'string' },
     output: { type: 'string' }, print: { type: 'boolean' }, pdf: { type: 'string' },
-    probe: { type: 'string' }, help: { type: 'boolean' }
+    probe: { type: 'string' }, aliases: { type: 'string' }, help: { type: 'boolean' }
   } });
   if (values.help) { console.log(usage); return; }
   if (positionals.length + Number(Boolean(values.all)) !== 1) throw new Error(usage);
@@ -200,7 +200,10 @@ async function checkProject(projectId, base, options, cdp, errors) {
       }
     }
 
-    for (const [oldKey, expectedKey] of Object.entries(screen.aliases)) {
+    // --aliases: 옛 주소 확인은 장면마다 페이지를 새로 열어 오래 걸림 → n/total로 나눠 여러 프로세스가 동시에 확인(합치면 빠짐없음)
+    const [part, total] = /^(\d+)\/(\d+)$/.exec(options.aliases || '1/1')?.slice(1).map(Number) || [0, 1];
+    const aliasPart = Object.entries(screen.aliases).filter((_, index) => options.aliases !== 'none' && index % total === part - 1);
+    for (const [oldKey, expectedKey] of aliasPart) {
       const oldId = `d-${oldKey}`, expectedId = `d-${expectedKey}`;
       const aliasUrl = new URL(url);
       aliasUrl.searchParams.set('check-alias', oldId);

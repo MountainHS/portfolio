@@ -1,5 +1,6 @@
 // 슬라이드(project.html?p=<폴더 이름>) — 프로젝트 문서를 바탕으로 한 16:9 발표 슬라이드(결정 G1·G2·G6·G11)
-//   장면 순서: 표지(cover) → 목차(toc) → [장 표지(ch-<장 key>) → 장면(d-<key>, 나뉘면 d-<key>-2…)] × 장 → 결과와 회고(retro) → 맺음(end)
+//   장면 순서: 표지(cover) → 목차(toc) → [장 표지(ch-<장 key>, 장면이 2개 이상인 장만) → 장면(d-<key>, 나뉘면 d-<key>-2…)] × 장 → 결과와 회고(retro) → 맺음(end)
+//   (회고 절을 장으로 넣은 데이터에서는 회고 장면이 그 장의 마지막)
 //   장면 목록은 data/projects/<id>.json의 deck(/portfolio-build가 원문을 읽고 고름). 그림·코드·표·이미지는 원문 md 블록을 가리키기만 하고
 //   여기서 원문을 찾아 **그대로** 그립니다(PF.md, 규칙은 .claude/skills/portfolio-build/schema.md 「슬라이드」). 장면 글은 deck의 글 조각뿐입니다.
 //   deck이 없는 예전 데이터는 highlights·troubleshooting·screenshots·retro로 자동 구성하고 장면마다 띠로 알립니다.
@@ -44,15 +45,16 @@
     await PF.loadStrings();                                            // 아래 띠(HUD)도 문구 표로 — 안내 장면으로 끝난 경우에도
     info.strings = PF.stringsReport();
     PF.dropMeasure(); mmdHost?.remove();
-    PFScene.mount({ deck: '#deck', hint: link({ href: id ? PF.docUrl(id) : 'index.html', label: esc(PF.t('deck.mobile-doc')), kind: 'page' }),
+    PFScene.mount({ deck: '#deck', hint: link({ href: id ? PF.docUrl(id) : PF.homeUrl, label: esc(PF.t('deck.mobile-doc')), kind: 'page' }),
       pptx: window.PFPptx && info.meta ? (b) => PFPptx.save(b) : null }); mark('mounted');   // [PPTX로 저장]은 슬라이드를 그렸을 때만(assets/deck-pptx.js)
+    if (id) PFScene.whenReady().then(() => PF.staleBar([id]));           // 미리보기에서만: 빌드한 뒤 문서가 바뀌었으면 알림
   }));
 
   async function start() {
     mark('start');
     if (PF.isFile()) { deck.replaceChildren(PF.msgScene({ title: '로컬 서버로 열어 주세요', html: PF.FILE_HELP })); return; }
     const strings = PF.loadStrings();
-    const back = `<p>${link({ href: 'index.html', label: '← 포트폴리오로', kind: 'page' })}</p>`;
+    const back = `<p>${link({ href: PF.homeUrl, label: '← 포트폴리오로', kind: 'page' })}</p>`;
     if (!id) { info.errors.push('no-project: 주소에 ?p=<폴더 이름>이 없습니다'); deck.replaceChildren(PF.msgScene({ title: '프로젝트를 고르세요', html: `<p>주소 끝에 <code>?p=폴더이름</code>을 붙여 주세요.</p>${back}` })); return; }
     const pf = await PF.loadJSON('data/portfolio.json').catch(() => ({}));
     PF.applyTheme(pf.settings?.accent);
@@ -154,12 +156,14 @@
   async function renderMermaid(els) {
     if (!els.length) return;
     if (!window.mermaid) { els.forEach((el) => svgCache.set(el, { error: 'Mermaid를 불러오지 못했습니다' })); return; }
-    mermaid.initialize({ startOnLoad: false, theme: 'default', look: 'classic', layout: 'dagre', securityLevel: 'loose', fontFamily: 'Pretendard, sans-serif', suppressErrorRendering: true });
+    PF.md.mermaidInit({ suppressErrorRendering: true });
+    const todo = els.filter((el, i) => !svgCache.has(el) && els.indexOf(el) === i);
+    const ready = await PF.md.mermaidTexts(todo.map((el) => el.querySelector('code')?.textContent || ''));
+    if (ready.elk) info.elk = ready.elk;
     if (!mmdHost) { mmdHost = document.createElement('div'); mmdHost.setAttribute('aria-hidden', 'true'); Object.assign(mmdHost.style, { position: 'absolute', left: '-20000px', top: '0', width: '1280px', visibility: 'hidden' }); document.body.appendChild(mmdHost); }
     let n = 0;
-    for (const el of els) {
-      if (svgCache.has(el)) continue;
-      const text = el.querySelector('code')?.textContent || '';
+    for (const [i, el] of todo.entries()) {
+      const text = ready.texts[i];
       try { const { svg } = await mermaid.render(`dk-mmd-${n++}`, text, mmdHost); svgCache.set(el, { svg }); }
       catch (err) { svgCache.set(el, { error: String(err?.message || err).split('\n')[0].slice(0, 120) }); info.errors.push('mermaid: ' + (err?.message || err)); }
     }
@@ -175,7 +179,7 @@
         if (ref.kind === 'mermaid') { const mermaidEl = mermaidView(r.el, ref.view); mm.push(mermaidEl); return { ref, ...r, mermaidEl }; }
         if (ref.kind === 'image') { const src = r.el.getAttribute('src'); const d = ref.w && ref.h ? { w: ref.w, h: ref.h } : await PF.imageSize(src); return { ref, ...r, src, d }; }
         // 표 안 그림: 불러오기 전 높이로 재면 나중에 표가 커져 조용히 잘림 → 크기를 먼저 받아 두고 복제본에 width·height를 적음(vboxHtml)
-        if (ref.kind === 'table' && r.el) return { ref, ...r, imgDims: await Promise.all([...r.el.querySelectorAll('img')].map((i) => PF.imageSize(i.getAttribute('src')))) };
+        if (ref.kind === 'table' && r.el) return { ref, ...r, doc: p.doc, imgDims: await Promise.all([...r.el.querySelectorAll('img')].map((i) => PF.imageSize(i.getAttribute('src')))) };
         return { ref, ...r };
       }))).map((v, index) => ({ ...v, index, edited: sl.edited }));          // 원문 참조 순서를 렌더링된 조각에서도 유지
     }
@@ -282,8 +286,9 @@
       const all = codeLines(v.el).length, [a, b] = chunk;
       const where = codeLocationLabel(v.el, a, b);                     // [포크] 언어 이름 대신 실제 코드 위치
       const part = !where && (a > 1 || b < all) ? PF.t('deck.code-lines', { a, b, all }) : '';   // [포크] 위치가 있으면 원본 줄 번호가 대신함
+      const said = v.ref.caption?.text ? inline(v.ref.caption.text) : '';   // 데이터의 설명이 있으면 위치 앞에
       const highlights = v.ref.view?.highlights || [];
-      return `<figure class="vbox" data-kind="code" data-visual-index="${v.index}" data-source-start="${a}" data-source-end="${b}"><div class="vmedia"><div class="fit-in"><pre${highlights.length ? ' class="code-annotated"' : ''}>${codeHtml(v.el, a, b, highlights)}</pre></div></div>${cap([where, part].filter(Boolean).map(esc).join(' · '))}${warn}</figure>`;
+      return `<figure class="vbox" data-kind="code" data-visual-index="${v.index}" data-source-start="${a}" data-source-end="${b}"><div class="vmedia"><div class="fit-in"><pre${highlights.length ? ' class="code-annotated"' : ''}>${codeHtml(v.el, a, b, highlights)}</pre></div></div>${cap([said, ...[where, part].filter(Boolean).map(esc)].filter(Boolean).join(' · '))}${warn}</figure>`;
     }
     if (k === 'table') {
       const t = v.el.cloneNode(true);
@@ -303,9 +308,13 @@
       }
       t.querySelectorAll('img').forEach((i, n) => {                       // 행을 나누기 전에(원본과 같은 순서로) 크기를 적음
         const d = v.imgDims?.[n];
-        if (d) { const h = Math.min(d.h, 120); i.width = Math.round((h * d.w) / d.h); i.height = h; }   // CSS max-height 120px와 같은 크기
+        if (d) { Object.assign(i.dataset, { w: d.w, h: d.h }); PF.tableImgHeight(i, 120); }
         i.loading = 'lazy'; i.decoding = 'async';
       });
+      // 본문 칸에 글이 없고 그림뿐인 표(전/후 비교 등): 그림이 주인공이므로 120px로 묶지 않고 칸에 들어가는 만큼 키움(fitVisuals)
+      const cells = [...t.querySelectorAll('tbody td')];
+      if (cells.some((c) => c.querySelector('img')) && cells.every((c) => !c.textContent.trim()) && [...t.querySelectorAll('tbody img')].every((i) => i.dataset.w)) t.dataset.pics = '1';
+      t.querySelectorAll('a[href]').forEach((a) => PF.md.classifyLink(a, { id, doc: v.doc, outside: true }));
       const rows = [...t.querySelectorAll('tbody tr')];
       t.dataset.sourceRows = rows.length;
       rows.forEach((r, i) => { r.dataset.sourceRow = i; if (chunk && (i < chunk[0] || i >= chunk[1])) r.remove(); });
@@ -407,7 +416,7 @@
   }
   function bodyHtml(sl, vs, variant) {
     const points = sl.points || [];
-    const vis = (list) => `<div class="vis">${list.join('')}</div>`;
+    const vis = (list) => `<div class="vis"${variant.arr && list.length > 1 ? ` data-arr="${variant.arr}"` : ''}>${list.join('')}</div>`;
     const tight = variant.tight ? ' tight' : '';
     if (sl.presentation === 'paired') {
       if (sl.panels.length !== 2 || (vs.length && vs.length !== 2)) throw new Error('paired 배치에는 패널 2개와 시각자료 0개 또는 2개가 필요합니다');
@@ -441,6 +450,11 @@
     if (sl.layout === 'screens') {
       return `<div class="dk scr-row${points.length ? ' has-text' : ''}${tight}" style="--n:${vs.length}">${vs.map((v, i) => `<div class="fe-card">${vis([v])}${points[i] ? `<p class="fe-k">${esc(PF.t('en.feature'))} ${String(i + 1).padStart(2, '0')}</p>${points[i].label ? `<h3>${esc(PF.label(points[i].label))}</h3>` : ''}${txt(points[i]) ? `<p>${inline(txt(points[i]))}</p>` : ''}` : ''}</div>`).join('')}</div>`;
     }
+    if (variant.place) {                                               // 고른 배치: 시각 자료가 놓이는 쪽
+      const side = variant.place === 'left' || variant.place === 'right', flip = variant.place === 'right' || variant.place === 'bottom' ? ' flip' : '';
+      const text = sl.layout === 'problem' ? flowHtml(points, side ? 'col' : 'row') : ncards(points, { row: !side, num: sl.layout !== 'full' });
+      return side ? `<div class="dk dk-side${flip}${tight}" style="--vw:${variant.vw}fr">${vis(vs)}${text}</div>` : `<div class="dk dk-stack${flip}${tight}">${vis(vs)}${text}</div>`;
+    }
     if (sl.layout === 'problem') {
       if (variant.stack || !points.length) return `<div class="dk dk-stack${tight}">${vis(vs)}${points.length ? flowHtml(points, 'row') : ''}</div>`;
       return `<div class="dk dk-side flip${tight}" style="--vw:${variant.vw}fr">${vis(vs)}${flowHtml(points, 'col')}</div>`;
@@ -451,6 +465,32 @@
     const visCol = sl.layout === 'code' ? `<div class="vis" data-arr="col">${vs.join('')}</div>` : vis(vs);
     return `<div class="dk dk-side${tight}" style="--vw:${variant.vw}fr">${visCol}${ncards(points, { num: true })}</div>`;
   }
+
+  // ── 고른 배치(deck.slides[].arrange = 장면 고치기 파일의 arrange, schema.md) ──
+  //   place = 시각 자료가 놓이는 쪽 · ratio = 시각 자료의 폭(45 · 58 · 70%) · visuals = 시각 자료끼리 나란히(row)·쌓기(col)
+  const RATIO = { small: .82, medium: 1.4, large: 2.35 };              // 글 칸 1에 대한 시각 자료 칸의 폭
+  // 맞춰 볼 차례 [[푼 것, 변형들], …]: 고른 그대로 → 촘촘 → 폭 → 시각 자료끼리의 방향 → 쪽. 앞에서 들어가면 그것으로 그림. 하나도 안 들어가면 자동 배치
+  //   푼 것 = '' 고른 그대로 | 'ratio' | 'visuals' | 'place'
+  function arrangeSteps(sl, vis, V) {
+    const a = sl.arrange || {}, ok = (v, list) => (list.includes(v) ? v : '');
+    const arr = vis.length > 1 ? ok(a.visuals, ['row', 'col']) : '', place = vis.length && (sl.points || []).length ? ok(a.place, ['left', 'right', 'top', 'bottom']) : '';
+    if (sl.layout === 'screens' || !(arr || place)) return [];
+    const steps = [], tight = (list) => list.map((v) => ({ ...v, tight: true }));
+    const add = (loose, list) => steps.push([loose, list], [loose, tight(list)]);
+    const placed = (looseOf, by) => {
+      if (place === 'top' || place === 'bottom') return add(looseOf(''), [{ place, ...by }]);
+      const at = (vw) => ({ place, vw, ...by }), want = RATIO[ok(a.ratio, Object.keys(RATIO))];
+      if (!want) { add(looseOf(''), [1.4, 1.7, 1.15].map(at)); add(looseOf(''), [2.35, .82].map(at)); return; }
+      add(looseOf(''), [at(want)]);
+      [1.7, 1.4, 1.15, 2.35, .82].filter((x) => x !== want).sort((x, y) => Math.abs(Math.log(x / want)) - Math.abs(Math.log(y / want)))   // 고른 폭에 가까운 것부터
+        .forEach((x) => add(looseOf('ratio'), [at(x)]));
+    };
+    if (place) placed((l) => l, arr ? { arr } : {});
+    if (place && arr) placed(() => 'visuals', {});
+    if (arr) steps.push([place ? 'place' : '', V.map((v) => ({ ...v, arr }))]);
+    return steps;
+  }
+  const LOOSE = { ratio: '폭을 바꿔', visuals: '시각 자료끼리의 방향을 바꿔', place: '자리를 바꿔', auto: '자동 배치로' };
 
   // 장면 하나(나뉠 수 있음): 코드 줄 범위 MAXL줄 단위, 표는 넘치면 행을 반으로
   //   코드 블록마다 자기 줄 범위(ref.lines, 없으면 전체)를 따로 나눕니다 — 한 장면에 코드가 둘이어도 서로의 범위로 잘리지 않게
@@ -487,7 +527,8 @@
       const part = pages.length > 1 ? `${ci + 1}/${pages.length}` : '';
       const myId = ci ? `${sid}-${ci + 1}` : sid;
       const list = vis.filter((v) => mine.has(v) || (!ci && !ranges.has(v)));       // 나뉜 뒤쪽 장면은 코드만
-      const me = { ...sl, points: ci ? [] : sl.points || [], layout: ci ? 'full' : sl.layout };
+      const me = { ...sl, points: ci ? [] : sl.points || [], layout: ci ? 'full' : sl.layout, arrange: ci ? null : sl.arrange };   // 고른 배치는 첫 장면만
+      if (!ci && ['row', 'col'].includes(sl.arrange?.visuals) && vis.length > 1 && list.length < 2) PF.note(sid, 'arrange-relaxed', 'visuals', '코드가 길어 장면을 나누어, 고른 나란히·쌓기를 쓰지 못함');
       out.push(...fitSlide(me, list, myId, part, (v) => mine.get(v) || null, meta));
     });
     return out;
@@ -519,13 +560,14 @@
       : codeSide ? [{ vw: 1.4 }, { vw: 1.7 }, { vw: 1.15 }, { vw: 1.4, tight: true }, { vw: 2.2 }, { vw: 2.4 }, { vw: 2.2, tight: true }, { vw: 2.4, tight: true }]
       : [{ vw: 1.4 }, { vw: 1.7 }, { vw: 1.15 }, { vw: 1.4, tight: true }, ...codeWidths, { stack: true }, { stack: true, tight: true }];
     const build = (v) => {
-      const s = PF.scene({ id: sid, tpl: 'D', eyebrow: meta.chapter, rlabel: meta.rlabel, title: txt(sl.title) || meta.chapter, sub: part, lead: part && part !== `1/${part.split('/')[1]}` ? '' : txt(sl.lead), foot: meta.foot, sec: meta.chapter, group: meta.chapter, stitle: txt(sl.title) });
+      const s = PF.scene({ id: sid, tpl: 'D', eyebrow: meta.head?.sid === sid ? meta.head.text : meta.chapter, rlabel: meta.rlabel, title: txt(sl.title) || meta.chapter, sub: part, lead: part && part !== `1/${part.split('/')[1]}` ? '' : txt(sl.lead), foot: meta.foot, sec: meta.chapter, group: meta.chapter, stitle: txt(sl.title) });
       s.classList.add(`l-${sl.layout || 'visual'}`);
       if (meta.err) s.dataset.pfErr = meta.err;
       if (sl.edited) s.dataset.pfEdited = '1';                       // 장면 고치기로 고친 장면(미리보기 개요에 ✎)
       const footnote = sl.footnote ? `<p class="dk-footnote">${inline(txt(sl.footnote))}</p>` : '';   // [포크] 장면 각주: 본문 흐름과 결이 다른 보충(예: AI 활용)
       PF.body(s).innerHTML = `<div class="pf-fill">${bodyHtml(sl, vs, v)}${footnote}</div>`;
       if (meta.auto) s.querySelector('.pf-foot > span').insertAdjacentHTML('beforeend', '<span class="pf-autoband" data-pf-ui="note">예전 데이터로 자동 구성 — /portfolio-build를 다시 실행하면 슬라이드가 됩니다</span>');
+      if (v.slack) s.dataset.pfSlack = '1';                          // 시각 자료 칸을 1px 작게(fitVisuals)
       PF.fitVisuals(s);
       alignScreenCells(s);   // [포크] 사진 칸 틀 맞춤
       s.querySelectorAll('.comparison-flow .vbox[data-kind="mermaid"]').forEach((box) => {
@@ -538,22 +580,38 @@
       return s;
     };
     // 들어가는 변형 중 시각 자료가 가장 크게 보이는 것(같으면 앞의 것). 가로로 긴 다이어그램은 위아래 배치가, 세로로 긴 것은 옆 배치가 이김
-    let best = null;
-    for (const v of V) { const s = build(v); if (!PF.fitsM(s)) continue; const sc = PF.visScore(s); if (!best || sc > best.sc + 0.05) best = { s, sc }; }
-    if (best) return [best.s];
+    //   하나도 안 들어가면 1px 여유로 한 번 더: 위아래 배치가 반올림 1px 때문에 버려져 글자가 줄거나 표가 쓸데없이 나뉘는 것을 막음
+    const pick = (list, slack = false) => {
+      let best = null;
+      for (const v of list) { const s = build(slack ? { ...v, slack } : v); if (!PF.fitsM(s)) continue; const sc = PF.visScore(s); if (!best || sc > best.sc + 0.05) best = { s, sc }; }
+      return best || (slack ? null : pick(list, true));
+    };
+    const steps = arrangeSteps(sl, vis, V);
+    const relaxed = (loose) => PF.note(sid, 'arrange-relaxed', loose, `고른 배치가 들어가지 않아 ${LOOSE[loose]} 그림`);   // 고장이 아니라 참고(info.notes)
+    for (const [loose, list] of steps) {
+      const got = pick(list);
+      if (!got) continue;
+      if (loose) relaxed(loose);
+      const auto = pick(V);
+      got.s.dataset.pfArrange = (auto?.sc ?? -Infinity) > got.sc + 0.05 ? 'small' : 'ok';     // small = 자동 배치보다 시각 자료가 작게 보임(noteFill)
+      if (auto) got.s.dataset.pfAutoFill = PF.fillOf(auto.s).toFixed(2);                       // 자동 배치였을 때의 채움률(noteFill)
+      return [got.s];
+    }
+    const best = pick(V);
+    if (best) { if (steps.length) relaxed('auto'); return [best.s]; }
     // [포크] 줄이 넓은 코드는 먼저 코드 칸을 더 넓힌 좌우(카드 열이 좁아짐)를 시도(2026-11-27 Hive attack-hooks·factory·wave-start)
     //   좁은 폭부터 차례로 보고 처음 들어가는 폭에서 멈춤(카드 열을 될 수 있는 한 넓게 남김)
     //   3.8이 끝: 카드 열 약 257px(한 줄 열몇 자). 4.6~5.2는 카드 열 약 200px로 카드 하나가 6줄이 되어 stack이 더 읽기 쉬움(Hive d-factory)
     if (codeSide) {
       for (const vw of [2.8, 3.2, 3.8]) {
-        for (const v of [{ vw }, { vw, tight: true }]) { const s = build(v); if (!PF.fitsM(s)) continue; const sc = PF.visScore(s); if (!best || sc > best.sc + 0.05) best = { s, sc }; }
-        if (best) return [best.s];
+        const wide = pick([{ vw }, { vw, tight: true }]);
+        if (wide) { if (steps.length) relaxed('auto'); return [wide.s]; }
       }
     }
     // [포크] 그래도 하한 글자로 안 들어가면 그때만 코드 위·카드 아래(검사는 data-pf-code-stack이면 참고로만 봄)
     if (codeSide) {
-      for (const v of [{ stack: true }, { stack: true, tight: true }]) { const s = build(v); if (!PF.fitsM(s)) continue; const sc = PF.visScore(s); if (!best || sc > best.sc + 0.05) best = { s, sc }; }
-      if (best) { best.s.dataset.pfCodeStack = 'wide'; PF.note(sid, 'code-stack', 1, '코드 줄이 넓어 왼쪽 칸에 들어가지 않아 코드 위·카드 아래로 둠'); return [best.s]; }
+      const stacked = pick([{ stack: true }, { stack: true, tight: true }]);
+      if (stacked) { stacked.s.dataset.pfCodeStack = 'wide'; PF.note(sid, 'code-stack', 1, '코드 줄이 넓어 왼쪽 칸에 들어가지 않아 코드 위·카드 아래로 둠'); if (steps.length) relaxed('auto'); return [stacked.s]; }
     }
     // 표가 하한에서도 안 들어가면 행을 반으로 나눠 "계속" 장면으로
     //   표가 여럿이면 행이 가장 많은 표 하나만 나눕니다(같으면 앞의 것). 나머지 표는 앞 장면에 온전히 남음
@@ -564,10 +622,11 @@
       if (rows[1] - rows[0] >= 4) {
         const mid = rows[0] + Math.ceil((rows[1] - rows[0]) / 2);
         const a = fitSlide(sl, vis, sid, part, codeChunk, meta, { v: tbl, rows: [rows[0], mid] }, depth + 1);
-        const b = fitSlide({ ...sl, points: [], lead: null, layout: 'full' }, vis.filter((v) => v === tbl || (sl.presentation === 'comparison' && v.ref.kind === 'mermaid')), `${sid}-t${depth + 1}`, part, codeChunk, meta, { v: tbl, rows: [mid, rows[1]] }, depth + 1);
+        const b = fitSlide({ ...sl, points: [], lead: null, layout: 'full', arrange: null }, vis.filter((v) => v === tbl || (sl.presentation === 'comparison' && v.ref.kind === 'mermaid')), `${sid}-t${depth + 1}`, part, codeChunk, meta, { v: tbl, rows: [mid, rows[1]] }, depth + 1);
         return [...a, ...b];
       }
     }
+    if (steps.length) relaxed('auto');
     return [PF.shrinkOrClip(build(V[V.length - 1]), PFScene.refUrl(sid), info.overflow)];
   }
 
@@ -590,43 +649,55 @@
     const cards = [
       ...ext.map((l) => ({ k: PF.extEn(l), label: l.label, href: l.url, kind: 'external', visible: shortUrl(l.url) })),
       { k: PF.t('en.techdoc'), label: PF.t('name.doc'), href: PF.docUrl(p.id), kind: 'page', visible: PF.visibleUrl(PF.docUrl(p.id)) },
-      { k: PF.t('en.portfolio'), label: PF.t('name.portfolio'), href: 'index.html', kind: 'page', visible: PF.visibleUrl('') },
+      { k: PF.t('en.portfolio'), label: PF.t('name.portfolio'), href: PF.homeUrl, kind: 'page', visible: PF.visibleUrl('') },
     ];
     const cover = await PF.projectIntro(p, { id: 'cover', titleTag: 'h1', eyebrow: PF.t('deck.cover-eyebrow'), links: cards, foot, sec: PF.t('deck.cover'), stats: info.overflow });
     if (auto) cover.querySelector('.pf-foot > span').insertAdjacentHTML('beforeend', '<span class="pf-autoband" data-pf-ui="note">예전 데이터로 자동 구성 — /portfolio-build를 다시 실행하면 슬라이드가 됩니다</span>');
 
     // 장 → 장 표지 + 장면들
+    //   회고: 보통은 맨 뒤에 따로 두고 목차에도 한 줄. 데이터가 회고 절(retro.section)을 장으로 넣었으면 따로 두지 않고
+    //   그 장의 마지막 장면으로 이어 붙임 — '결과와 회고'가 장과 목차에 두 번 나오지 않고, 달성·아쉬운 점·계획도 빠지지 않게
+    const retroSec = PF.normTitle(p.retro?.section);
+    const host = auto || !retroSec ? null : model.find((c) => PF.normTitle((c.sectionPath || []).slice(-1)[0]) === retroSec) || null;
+    const retro = buildRetro(p.retro || {}, p, foot, auto, host);
     const chapterScenes = [];
     const tocItems = [];
     model.forEach((c, ci) => {
       const ckey = PF.keyOk(c.key) ? c.key : `c${ci + 1}`;
       let chId = `ch-${ckey}`; if (used.has(chId)) chId = `ch-c${ci + 1}`; used.add(chId);
-      const slides = [];
+      const slides = [], total = c.slides.length + (c === host && retro.length ? 1 : 0);
+      const cover = total >= CHAPTER_COVER_MIN;
       c.slides.forEach((sl, si) => {
         let sid = PF.keyOk(sl.key) ? `d-${sl.key}` : `d${ci + 1}-${si + 1}`, err = '';
         if (!PF.keyOk(sl.key)) err = `key-invalid: "${sl.key || ''}"`;
         if (used.has(sid)) { err = `key-invalid: "${sl.key}" 중복`; sid = `d${ci + 1}-${si + 1}`; }
         used.add(sid);
-        const rl = [PF.tab(sl.tab), `${si + 1}/${c.slides.length}`].filter(Boolean).join(' · ');
-        const scenes = slideScenes(sl, sid, { chapter: c.title || '', rlabel: rl, foot, auto, err });
+        const rl = [PF.tab(sl.tab), `${si + 1}/${total}`].filter(Boolean).join(' · ');
+        const head = !cover && si === 0 ? { sid, text: `${PF.t('en.chapter')} ${chapterNo(ci)} · ${plain(c.title)}` } : null;   // 표지가 없는 장: 번호를 첫 장면이 보여 줌
+        const scenes = slideScenes(sl, sid, { chapter: plain(c.title), head, rlabel: rl, foot, auto, err });
         scenes.forEach((s) => used.add(s.id));
         slides.push({ sl, scenes });
       });
-      const chs = chapterScene(c, ci, chId, slides, foot, auto, p.title);
-      chapterScenes.push(chs, ...slides.flatMap((x) => x.scenes));
-      tocItems.push({ c, chId });
+      if (c === host && retro.length) slides.push({ sl: { title: PF.t('deck.retro') }, scenes: retro });
+      const first = slides[0].scenes[0];
+      if (cover) chapterScenes.push(chapterScene(c, ci, chId, slides, foot, auto, p.title));
+      else first.insertAdjacentHTML('beforeend', `<span id="${esc(chId)}" hidden></span>`);   // 공유한 #s=ch-<key>가 이 장면으로 열리게(키트는 그 id를 품은 장면을 찾음)
+      chapterScenes.push(...slides.flatMap((x) => x.scenes));
+      tocItems.push({ c, chId: cover ? chId : first.id });   // 링크는 장면의 진짜 id로(PPTX는 장면 id만 앎)
     });
-    const retro = buildRetro(p.retro || {}, p, foot, auto);
+    const tail = host ? [] : retro;
     const end = endScene(p, foot, ext, auto);
-    const toc = tocScene(p, foot, tocItems, retro, auto);
-    const all = [cover, toc, ...chapterScenes, ...retro, end];
+    const toc = tocScene(p, foot, tocItems, tail, auto);
+    const all = [cover, toc, ...chapterScenes, ...tail, end];
     PF.noteFill(all, { fill: !auto });                                  // 예전 데이터 자동 구성은 채움률 참고를 내지 않음(다시 빌드 안내 1건만)
     if (auto) PF.note('cover', 'auto-mode', 1, '예전 데이터로 자동 구성(다시 빌드하면 슬라이드)');
     else if (all.length > 40) PF.note('cover', 'many-scenes', all.length, `장면 ${all.length}장(권장 30~40장)`);
+    if (info.elk === 'fallback') PF.note('cover', 'elk-fallback', 1, 'ELK 배치 도구를 받지 못해 다이어그램을 기본 배치로 그림(네트워크 확인)');
     Object.assign(info.summary, { scenes: all.length, chapters: model.length, slides: model.reduce((a, c) => a + c.slides.length, 0), mode: info.mode });
     mark('summary');
     remapHash(p, all, model);
     deck.replaceChildren(...all);
+    deck.querySelectorAll('.vbox[data-kind="mermaid"] svg').forEach((svg) => { PF.md.svgLinks(svg); PF.md.noteInk(svg); });
     deck.querySelectorAll('img').forEach((i) => { if (!i.hasAttribute('loading')) i.loading = 'lazy'; i.decoding = 'async'; });
     mark('assembled');
   }
@@ -636,25 +707,26 @@
     let raw = location.hash.slice(1); try { raw = decodeURIComponent(raw); } catch { /* */ }
     const m = /^(?:s=)?(.+)$/.exec(raw); if (!m) return;
     const want = m[1];
-    if (scenes.some((s) => s.id === want)) return;
+    const has = (sid) => scenes.some((s) => s.id === sid || [...s.children].some((e) => e.id === sid));   // 장면 id 또는 표지 없는 장의 표식
+    if (has(want)) return;
     let to = '';
     const hm = /^(hl|ts)-(\d+)/.exec(want);
     if (hm) {
       const list = hm[1] === 'hl' ? p.highlights || [] : p.troubleshooting || [];
       const it = list[+hm[2] - 1];
       to = info.mode === 'auto' ? `d-${hm[1]}-${hm[2]}` : it ? PF.deckSceneFor(p, it.section) : '';
-      if (!to && it?.section) {                                          // 같은 장(H2)의 장 표지
+      if (!to && it?.section) {                                          // 같은 장(H2)의 첫 장면(표지가 있으면 표지)
         const ch = model.find((c) => (c.slides || []).some((x) => (x.sectionPath || []).some((t) => PF.normTitle(t) === PF.normTitle(it.section))));
-        if (ch) to = scenes.find((s) => s.dataset.group === ch.title && s.classList.contains('t-CH'))?.id || '';
+        if (ch) to = scenes.find((s) => s.dataset.group === plain(ch.title))?.id || '';
       }
     } else if (/^shots/.test(want)) to = scenes.find((s) => s.classList.contains('l-screens'))?.id || '';
     else if (want === 'more') to = 'end';
     else if (/^retro/.test(want)) to = 'retro';
     else if (/^d-/.test(want)) {                                       // 합쳐진 장면은 원래 링크도 합친 곳으로
       const alias = p.deck?.aliases?.[want.slice(2)] || p.deck?.aliases?.[want.slice(2).replace(/-(?:\d+|t\d+)$/, '')];
-      to = alias ? `d-${alias}` : PF.deckSceneNear(p, want, (id) => scenes.some((s) => s.id === id));
+      to = alias ? `d-${alias}` : PF.deckSceneNear(p, want, has);
     }
-    if (!to || !scenes.some((s) => s.id === to)) to = /^(hl|ts|shots|more|retro|d-|ch-)/.test(want) ? 'toc' : '';
+    if (!to || !has(to)) to = /^(hl|ts|shots|more|retro|d-|ch-)/.test(want) ? 'toc' : '';
     if (to) try { history.replaceState(null, '', `${location.pathname}${location.search}#s=${encodeURIComponent(to)}`); } catch { /* */ }
   }
 
@@ -663,7 +735,11 @@
   const item = (n, t, d, ref, ld = '') => `<li><a href="#${esc(ref)}" data-pf-ref="${esc(ref)}"><span class="n">${esc(n)}</span><span class="tx"><span class="t">${inline(t)}</span>${d ? `<span class="d">${esc(d)}</span>` : ''}${ld ? `<span class="ld">${inline(ld)}</span>` : ''}</span><span class="pg"><span class="pf-n-screen">p.00</span><span class="pf-n-print"></span></span></a></li>`;
   const band = (s, auto) => { if (auto) s.querySelector('.pf-foot > span').insertAdjacentHTML('beforeend', '<span class="pf-autoband" data-pf-ui="note">예전 데이터로 자동 구성</span>'); return s; };
 
-  // 장 표지: 장면이 적으면(4개 이하) 넉넉한 변형 — 목차 크기 목록 + 장면마다 키워드 한 줄(결정 I7). 안 들어가면 보통 → 촘촘
+  // 장 표지는 장면이 이 수 이상인 장에만(결정 J13). 1개면 표지와 다음 장면이 거의 같은 내용이라 만들지 않음. 회고가 붙은 장은 회고도 셈
+  //   .claude/skills/portfolio-build/deck-edits.py의 CHAPTER_COVER_MIN과 같아야 장 수 안내가 맞음
+  const CHAPTER_COVER_MIN = 2;
+  const chapterNo = (ci) => String(ci + 1).padStart(2, '0');
+  // 장 표지: 장면이 적으면(2~4개) 넉넉한 변형 — 목차 크기 목록 + 장면마다 키워드 한 줄(결정 I7). 안 들어가면 보통 → 촘촘
   // → 두 단(이 포크: 장면 수 제한을 없애 한 장에 장면이 많을 때, 목록을 위→아래 두 줄기로 나누고 목록 쪽을 넓힘)
   // → 그래도 넘치면 장면 대신 절 묶음 목록(이 포크: sectionGroupRows)
   const ROOMY_MAX = 4;
@@ -686,15 +762,17 @@
     }
     return picked.join(' · ');
   }
+  // 장 제목을 글자로만 쓰는 곳(머리·아래 띠·화면 읽기)용: 굵게·백틱 기호를 뗌
+  const plain = (t) => String(t || '').replace(/\*\*|`/g, '');
   function chapterScene(c, ci, chId, slides, foot, auto, ptitle) {
     // rows = 목록 줄 [번호, 제목, 설명, 이동할 장면 id, 키워드 줄]
     const make = (mode, rows) => {
-      const s = PF.scene({ id: chId, tpl: 'CH', kind: 'bare', cls: mode === 'compact' ? 'compact' : '', foot, sec: c.title, group: c.title, stitle: c.title });
+      const s = PF.scene({ id: chId, tpl: 'CH', kind: 'bare', cls: mode === 'compact' ? 'compact' : '', foot, sec: plain(c.title), group: plain(c.title), stitle: plain(c.title) });
       const roomy = mode === 'roomy';
       const cols = mode === 'cols';
       const list = rows.map((r) => item(r[0], r[1], r[2], r[3], roomy ? r[4] : '')).join('');
       PF.body(s).innerHTML = `<div class="toprow"><span class="pf-eyebrow long">${esc(ptitle)}</span></div>
-        <div class="ch-mid${cols ? ' wide' : ''}"><div><p class="ch-no">${esc(PF.t('en.chapter'))} ${String(ci + 1).padStart(2, '0')}</p><h2 class="ch-t">${esc(c.title)}</h2>${DOT}</div>
+        <div class="ch-mid${cols ? ' wide' : ''}"><div><p class="ch-no">${esc(PF.t('en.chapter'))} ${chapterNo(ci)}</p><h2 class="ch-t">${inline(c.title)}</h2>${DOT}</div>
         <div class="ch-list t-P2${mode === 'normal' ? '' : cols ? ' compact cols' : ' ' + mode}"><ol class="toc-list${roomy ? '' : ' sub'}"${cols ? ` style="grid-template-rows: repeat(${Math.ceil(rows.length / 2)}, auto)"` : ''}>${list}</ol></div></div>`;
       return band(s, auto);
     };
@@ -713,12 +791,13 @@
   //   깊이는 맨 마지막 칸(장면 자기 절) 바로 위부터 장(0) 바로 아래(1)까지. 묶어도 줄이 줄지 않는 깊이는 뺌
   //   한 줄 = [절 번호 순서, 절 제목, 장면 수, 그 절 첫 장면 id, '']
   function sectionGroupRows(slides) {
-    const deepest = Math.max(...slides.map((x) => (x.sl.sectionPath || []).length)) - 2;
+    const pathOf = (x) => x.sl.sectionPath || [txt(x.sl.title)];         // 장 끝에 붙은 회고는 sectionPath가 없어 제목을 절 이름으로 씀
+    const deepest = Math.max(...slides.map((x) => pathOf(x).length)) - 2;
     const result = [];
     for (let depth = deepest; depth >= 1; depth--) {
       const groups = [];
       slides.forEach((x) => {
-        const path = x.sl.sectionPath || [];
+        const path = pathOf(x);
         const title = path[Math.min(depth, path.length - 1)] || '';
         const prev = groups[groups.length - 1];
         const sameAsPrev = prev && prev.title === title;
@@ -748,7 +827,7 @@
   }
 
   // 결과와 회고: ✓ 달성 카드 │ 아쉬운 점 → 개선 계획 표. 안 들어가면 두 장으로
-  function buildRetro(r, p, foot, auto) {
+  function buildRetro(r, p, foot, auto, host) {
     const ach = p.deck?.retro?.hideAchieved ? [] : r.achieved || [], reg = r.regrets || [], plan = r.plans || [];
     const retroCell = (text) => String(text).split('\n').map((line) => inline(line)).join('<br>');   // [포크] 회고 칸 두 줄(편집 모드에서 줄바꿈으로 저장한 글)
     const n = Math.max(reg.length, plan.length);
@@ -756,11 +835,13 @@
     const pairs = Array.from({ length: n }, (_, i) => ({ regret: reg[i] || '', plan: plan[i] || '' }))
       .filter((_, i) => !omitted.has(i + 1));
     if (!ach.length && !pairs.length) return [];
+    const nth = (host?.slides.length || 0) + 1;
+    const group = host ? plain(host.title) : PF.t('deck.retro'), rlabel = host ? `${nth}/${nth}` : p.title;   // 장 안에 있으면 그 장의 마지막 순번
     const achHtml = ach.length ? `<div class="rt-ach card"><p class="rt-h ok">✓ ${esc(PF.t('deck.achieved'))}</p><ul>${ach.map((x) => `<li>${inline(x)}</li>`).join('')}</ul></div>` : '';
     const pairHtml = pairs.length ? `<table class="mini"><thead><tr><th scope="col">△ ${esc(PF.t('deck.regrets'))}</th><th scope="col">→ ${esc(PF.t('deck.plans'))}</th></tr></thead><tbody>${pairs.map(({ regret, plan }) => `<tr><td>${retroCell(regret)}</td><td class="p">${retroCell(plan)}</td></tr>`).join('')}</tbody></table>` : '';
     const make = (html, one, i, cnt) => {
-      const s = PF.scene({ id: i === 0 ? 'retro' : `retro-${i + 1}`, tpl: 'P6', eyebrow: PF.t('deck.retro-eyebrow'), rlabel: p.title, title: PF.t('deck.retro'), sub: cnt > 1 ? `${i + 1}/${cnt}` : '', foot,
-        sec: PF.t('deck.retro'), group: PF.t('deck.retro') });
+      const s = PF.scene({ id: i === 0 ? 'retro' : `retro-${i + 1}`, tpl: 'P6', eyebrow: PF.t('deck.retro-eyebrow'), rlabel, title: PF.t('deck.retro'), sub: cnt > 1 ? `${i + 1}/${cnt}` : '', foot,
+        sec: PF.t('deck.retro'), group });
       PF.body(s).innerHTML = `<div class="pf-fill"><div class="rt${one ? ' one' : ''}">${html}</div></div>`;
       return band(s, auto);
     };
@@ -779,7 +860,7 @@
         <div class="en-mid"><div><h2 class="en-t">${esc(p.title)}</h2>${p.tagline ? `<p class="tagline">${inline(p.tagline)}</p>` : ''}${DOT}</div>
         <div class="en-links">${card(PF.t('en.techdoc'), PF.t('deck.end-doc'), PF.docUrl(p.id), 'page', PF.visibleUrl(PF.docUrl(p.id)), true)}
           ${ext.map((l) => card(PF.extEn(l), l.label, l.url, 'external', shortUrl(l.url))).join('')}
-          ${card(PF.t('en.portfolio'), PF.t('ui.back'), 'index.html', 'page', PF.visibleUrl(''))}</div></div>`;
+          ${card(PF.t('en.portfolio'), PF.t('ui.back'), PF.homeUrl, 'page', PF.visibleUrl(''))}</div></div>`;
       return band(s, auto);
     };
     return PF.guard(make(), PFScene.refUrl('end'), info.overflow);

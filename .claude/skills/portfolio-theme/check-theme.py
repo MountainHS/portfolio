@@ -3,25 +3,23 @@
 
   python .claude/skills/portfolio-theme/check-theme.py theme/theme.css      (Windows에서 python이 없으면 py)
 
-- 파일에는 @import(영문 글꼴)와 :root 손잡이(--t-*)만 있어야 합니다.
+- 「▼ 내 규칙」 줄 위(명령이 쓰는 곳: 영문 글꼴 @import와 :root 손잡이 --t-*)만 점검합니다. 줄 아래의 규칙과 수강생이 넣은 @import는 [참고]로 알리기만 합니다.
+- 줄이 없는데 직접 쓴 규칙이 있으면 지우지 않고 write-theme.py --tidy로 먼저 나누게 합니다.
 - 글자·선의 바탕 대비, 값 형식, 글꼴 주소(jsdelivr @fontsource, 버전 고정, 허용 목록)를 확인합니다.
 - 문제가 있으면 [고칠 것]으로 알리고 종료 코드 1. [참고]는 통과지만 살펴볼 것.
 - 손잡이가 하나도 없으면(기본 테마) 그대로 통과합니다.
 """
-import io, re, sys
+import importlib.util, os, re, sys
 
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-# 영문 라벨 글꼴 허용 목록: 글꼴 이름 → @fontsource 패키지(700·800 굵기가 있는 것만). Montserrat는 페이지가 이미 싣으므로 @import 없음
-FONTS = {
-    'Montserrat': None, 'Poppins': 'poppins', 'Outfit': 'outfit', 'Inter': 'inter', 'Manrope': 'manrope',
-    'Plus Jakarta Sans': 'plus-jakarta-sans', 'Sora': 'sora', 'Archivo': 'archivo', 'Barlow Condensed': 'barlow-condensed',
-    'Playfair Display': 'playfair-display', 'Nunito': 'nunito', 'JetBrains Mono': 'jetbrains-mono', 'Pretendard': None,
-}
-COLOR_KEYS = ['bg', 'surface', 'ink', 'body', 'muted', 'line', 'line-2']
-OPTIONAL_COLORS = ['accent', 'accent-2', 'accent-3', 'faint', 'code-bg', 'diagram']
-KNOWN = set(COLOR_KEYS + OPTIONAL_COLORS + ['scheme', 'radius', 'pill', 'shadow', 'display', 'grad', 'badge', 'glow', 'mark'])
+# 손잡이·글꼴 목록과 파일 읽기는 write-theme.py와 같은 것을 씁니다(무엇이 테마이고 무엇이 수강생의 규칙인지 두 스크립트가 늘 똑같이 보게)
+sys.dont_write_bytecode = True
+_spec = importlib.util.spec_from_file_location('write_theme', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'write-theme.py'))
+W = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(W)
+FONTS, COLOR_KEYS, OPTIONAL_COLORS, KNOWN = W.FONTS, W.COLOR_KEYS, W.OPTIONAL_COLORS, W.KNOWN
+TIDY = 'python .claude/skills/portfolio-theme/write-theme.py --tidy theme/theme.css'
 DEFAULT = {'bg': '#0A0A0D', 'surface': '#131318', 'ink': '#F4F4F6', 'body': '#BDBDC7', 'muted': '#9A9AA6', 'line': '#24242C', 'line-2': '#3D3D48'}
 
 def rgb(h): return [int(h[i:i + 2], 16) for i in (1, 3, 5)]
@@ -37,53 +35,48 @@ def mixhex(a, b, t):   # a를 (1-t), b를 t 비율로(CSS color-mix(in srgb, a (
 
 def main(path):
     try:
-        raw = io.open(path, encoding='utf-8-sig').read()               # utf-8-sig: 메모장이 붙이는 BOM도 읽음
+        theme = W.split(W.read(path)[0])
     except OSError as e:
         print(f'[고칠 것] 파일을 읽지 못했습니다: {e}'); return 1
-    except UnicodeDecodeError:
-        print(f'[고칠 것] {path}가 UTF-8이 아닙니다 — 편집기에서 "UTF-8"로 다시 저장해 주세요(메모장: 다른 이름으로 저장 → 인코딩 UTF-8)'); return 1
-    src = re.sub(r'/\*.*?\*/', '', raw, flags=re.S)
-    errs, notes = [], []
+    except W.CssError as e:
+        print(f'[고칠 것] {path} — {e}'); return 1
+    src, errs, notes = theme.text, [], W.describe(theme)
+    text = lambda g: ' '.join(W.bare(src[g.core:g.b]).split())
 
-    imports = re.findall(r'@import\s+url\(\s*["\']?([^"\')]+)["\']?\s*\)\s*;', src)
-    first_root = re.search(r':root\s*\{', src)
-    if first_root and re.search(r'@import\b', src[first_root.start():]):
-        errs.append('@import는 :root보다 앞(파일 맨 위)에 둡니다 — 뒤에 있으면 브라우저가 무시해 글꼴이 들어오지 않습니다')
-    rest = re.sub(r'@import\s+url\([^)]*\)\s*;', '', src)
-    roots = re.findall(r':root\s*\{([^{}]*)\}', rest)
-    leftover = re.sub(r':root\s*\{[^{}]*\}', '', rest).strip()
-    if leftover:
-        errs.append(f'손잡이(:root의 --t-*)와 @import 말고 다른 규칙이 있습니다: "{leftover[:80]}…" — 페이지 구조를 바꾸는 규칙은 테마에 넣지 않습니다(슬라이드 배치 점검이 깨질 수 있음)')
-    if len(roots) > 1:
-        errs.append(':root 블록은 하나만 둡니다')
-    body = roots[0] if roots else ''
-    if re.search(r'url\(', body):
-        errs.append('손잡이 값에 url(…)을 쓰지 않습니다(그림 파일·외부 주소 금지)')
-
-    # 선언을 ';'로 나눠 하나씩 봅니다(마지막 줄에 ';'가 없어도 읽고, --t-가 아닌 속성은 모두 알림)
-    T, other, broken = {}, [], []
-    for decl in body.split(';'):
-        decl = decl.strip()
-        if not decl: continue
-        m = re.fullmatch(r'([A-Za-z0-9_-]+)\s*:\s*(.+)', decl, flags=re.S)
-        if not m: broken.append(decl[:40]); continue
-        name, val = m.group(1), m.group(2).strip()
-        if re.fullmatch(r'--t-[a-z0-9-]+', name): T[name[4:]] = val
-        else: other.append(name)
-    if other:
-        errs.append(f':root에는 --t-로 시작하는 손잡이만 둡니다(다른 변수·속성 금지): {", ".join(other)}')
+    imports, T, mixed, broken, seen_root = [], {}, [], [], False
+    roots = [g for k, g in theme.head if k == 'root']
+    for k, g in theme.head:
+        if k == 'font':
+            imports.append(W.FONT_IMPORT.fullmatch(W.bare(src[g.core:g.b])).group(0).split('(')[1].split(')')[0].strip(' "\''))
+            if seen_root: errs.append('글꼴 @import는 :root보다 앞(파일 맨 위)에 둡니다 — 뒤에 있으면 브라우저가 무시해 글꼴이 들어오지 않습니다')
+        elif k == 'mine': mixed.append(text(g)); seen_root = True
+        elif k == 'root':
+            seen_root = True
+            for d in W.parse(src, g.brace + 1, True):
+                if d.kind in ('comment', 'space'): continue
+                name, decl = W.knob(src, d), text(d).rstrip(';').strip()
+                if name in KNOWN: T[name] = decl.split(':', 1)[1].strip()
+                elif name: errs.append(f'모르는 손잡이 --t-{name} (rules.md §1 표에 있는 것만 — 잘못 적은 이름이면 고치고, 수강생이 만든 변수면 --tidy로 나눕니다)')
+                elif d.kind == 'decl' and decl and ':' not in decl: broken.append(decl[:40])
+                elif decl: mixed.append(decl)
+    if mixed:
+        errs.append(f'직접 쓴 규칙이 손잡이와 섞여 있습니다({len(mixed)}곳: "{mixed[0][:60]}"…) — 지우지 말고 먼저 나눕니다: {TIDY}')
+    elif len(roots) > 1:
+        errs.append(f'손잡이를 적은 :root 블록이 {len(roots)}개입니다 — 하나로 모읍니다: {TIDY}')
     if broken:
         errs.append(f'읽을 수 없는 줄이 있습니다("이름: 값;" 꼴이 아님): {" / ".join(broken)}')
-    for k in T:
-        if k not in KNOWN:
-            errs.append(f'모르는 손잡이 --t-{k} (rules.md §1 표에 있는 것만)')
+    if any(re.search(r'url\(', v, re.I) for v in T.values()):
+        errs.append('손잡이 값에 url(…)을 쓰지 않습니다(그림 파일·외부 주소 금지)')
 
     if not T and not imports:
         if not errs:
-            print('손잡이가 없습니다 — 기본 테마(어두운 바탕)를 씁니다. 통과'); return 0
-        print(f'테마 점검: {path}')                                    # 손잡이는 없는데 다른 규칙·속성이 있음 → 통과시키지 않음
+            print('손잡이가 없습니다 — 기본 테마(어두운 바탕)를 씁니다. 통과')
+        else:
+            print(f'테마 점검: {path}')                                # 손잡이는 없는데 다른 문제가 있음 → 통과시키지 않음
         for e in errs: print(f'[고칠 것] {e}')
-        print(f'고칠 것 {len(errs)}개'); return 1
+        for n in notes: print(f'[참고] {n}')
+        if errs: print(f'고칠 것 {len(errs)}개')
+        return 1 if errs else 0
 
     # 형식
     for k in COLOR_KEYS:
@@ -119,12 +112,11 @@ def main(path):
         errs.append(f'--t-display: {disp} → 허용 목록의 글꼴만({", ".join(FONTS)}) — rules.md §2-8')
     pkg = FONTS.get(disp)
     for u in imports:
-        m = re.fullmatch(r'https://cdn\.jsdelivr\.net/npm/@fontsource/([a-z0-9-]+)@(\d+\.\d+\.\d+)/latin-(700|800)\.css', u)
-        if not m: errs.append(f'@import 주소: {u} → https://cdn.jsdelivr.net/npm/@fontsource/<글꼴>@<버전>/latin-700.css 꼴만(버전 고정)')
-        elif m.group(1) != pkg: errs.append(f'@import {m.group(1)}가 --t-display({disp})와 다릅니다')
+        m = re.search(r'/@fontsource/([a-z0-9-]+)@', u)
+        if m.group(1) != pkg: errs.append(f'@import {m.group(1)}가 --t-display({disp})와 다릅니다')
     if pkg:
         got = {w for u in imports if f'/{pkg}@' in u for w in re.findall(r'/latin-(\d+)\.css$', u)}
-        if got != {'700', '800'}: errs.append(f'{disp}: latin-700.css·latin-800.css 두 줄을 @import 합니다(지금: {", ".join(sorted(got)) or "없음"})')
+        if got != {'700', '800'}: errs.append(f'{disp}: latin-700.css·latin-800.css 두 줄을 https://cdn.jsdelivr.net/npm/@fontsource/{pkg}@<버전 5.3.0처럼 끝까지>/latin-700.css 꼴로 @import 합니다(지금: {", ".join(sorted(got)) or "없음"})')
     elif imports and disp in FONTS:
         errs.append(f'{disp}는 페이지가 이미 싣습니다 — @import를 지웁니다')
 

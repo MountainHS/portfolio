@@ -4,8 +4,10 @@
 // 주석의 설계 근거(docs/design/…의 portfolio-structure·deck-vs-scroll·01 §, R0, 결정 F·Q·# 번호)와 원본 시안(spikes/…)은 템플릿 유지관리용 maintainer 브랜치에 있습니다. 이 레포에 없어도 정상입니다.
 const PF = (() => {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  // 텍스트 필드: HTML 이스케이프 + `백틱` → <code>
-  const inline = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+  // 텍스트 필드: HTML 이스케이프 + `백틱` → <code>, **굵게** → <strong>. 코드 조각을 먼저 떼므로 백틱 안의 **는 그대로 남고,
+  //   별표 바로 안쪽이 공백이거나 짝이 없는 **(예: 2 ** 3)도 그대로 둠
+  const codeSpan = (s) => s.replace(/`([^`]+)`/g, '<code>$1</code>');
+  const inline = (s) => esc(s).replace(/`[^`]+`|\*\*(?![\s*])((?:`[^`]+`|(?!\*\*)[^`])+?)(?<!\s)\*\*(?!\*)/g, (m, strong) => (strong === undefined ? codeSpan(m) : `<strong>${codeSpan(strong)}</strong>`));
   const isUrl = (u) => /^https?:\/\//i.test(u || '');
   const shortUrl = (u) => String(u || '').replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
 
@@ -28,6 +30,7 @@ const PF = (() => {
   // 페이지 사이 주소(상대경로, 앞에 / 없음 — 프로젝트 Pages는 /<레포>/ 아래에 있음)
   const projectUrl = (id, sid = '') => `project.html?p=${encodeURIComponent(id)}${sid ? `#s=${sid}` : ''}`;
   const docUrl = (id, anchor = '') => `doc.html?p=${encodeURIComponent(id)}${anchor ? `#${anchor}` : ''}`;
+  const homeUrl = './';                                                // "포트폴리오로"가 가는 첫 화면. index.html로 가면 profile.md의 첫 화면 설정을 따르지 않음
   // 보이는 주소(PDF에서 그대로 칠 수 있게): 지금 사이트 주소 + 상대경로. 조각(#…)은 넣지 않음(portfolio-structure §5-4)
   const siteBase = () => `${location.host}${location.pathname.replace(/[^/]*$/, '')}`;
   const visibleUrl = (rel) => { let u = siteBase() + String(rel).replace(/#.*$/, ''); try { u = decodeURI(u); } catch { /* 그대로 */ } return u; };
@@ -66,7 +69,7 @@ const PF = (() => {
     const find = (list) => list.find((x) => last(x) === want) || list.find((x) => (x.sectionPath || []).some((t) => normTitle(t) === want));
     const sl = find(p.deck.slides);
     if (sl) return keyOk(sl.key) ? `d-${sl.key}` : '';
-    // 장면 고치기로 숨긴 장면(빌드 결과 deck.base에만 있음) → 같은 장에 장면이 남아 있으면 그 장 표지
+    // 장면 고치기로 숨긴 장면(빌드 결과 deck.base에만 있음) → 같은 장에 장면이 남아 있으면 그 장(표지, 없으면 첫 장면)
     const hid = find(p.deck.base || []);
     return hid && keyOk(hid.chapter) && p.deck.slides.some((x) => x.chapter === hid.chapter) ? `ch-${hid.chapter}` : '';
   }
@@ -74,12 +77,18 @@ const PF = (() => {
   //   한국어 굵은 글씨 보완: CommonMark 규칙은 **"인용"**입니다 · **이름(설명)**와 처럼 닫는 ** 앞이 문장부호이고 바로 뒤에
   //   글자(조사)가 붙으면 굵은 글씨로 보지 않아 별표가 그대로 보입니다. 여는 쪽도 같습니다(글자**"인용"**). 그 두 경우만
   //   굵은 글씨로 받아 주고, 나머지는 marked의 기본 규칙에 맡깁니다(조건에 안 맞으면 아무것도 돌려주지 않음).
+  //   취소선은 물결 두 개(~~글자~~)만: gfm 기본은 하나도 받아 '10~20초, 30~40초' 같은 범위 두 개 사이에 줄이 그어집니다.
   const PUNCT = /[\p{P}\p{S}]/u, WORD = /[^\s\p{P}\p{S}]/u;
   let mdReady = false;
   function mdHtml(md) {
     if (!mdReady) {
       mdReady = true;
-      marked.use({ extensions: [{
+      marked.use({ tokenizer: {
+        del(src) {                                                     // 돌려주지 않으면(undefined) 물결은 글자 그대로
+          const m = /^~~(?![\s~])([\s\S]*?[^\s~])~~(?!~)/.exec(src);
+          return m ? { type: 'del', raw: m[0], text: m[1], tokens: this.lexer.inlineTokens(m[1]) } : undefined;
+        },
+      }, extensions: [{
         name: 'strongKo', level: 'inline',
         start(src) { const i = src.indexOf('**'); return i < 0 ? undefined : i; },
         tokenizer(src, tokens) {
@@ -183,7 +192,8 @@ const PF = (() => {
   const FILE_HELP = `<p>이 페이지는 <code>data/</code>와 프로젝트 문서를 불러와 그리기 때문에, 파일을 더블클릭해서는 열리지 않습니다.</p>
       <ol>
         <li>레포 폴더에서 터미널을 열고 아래 명령을 실행한 뒤 <b>http://127.0.0.1:4600</b> 접속
-          <pre>python edit-server.py</pre>(Windows에서 안 되면 <code>py edit-server.py</code>)</li>
+          <pre>python edit-server.py</pre>(Windows에서 안 되면 <code>py edit-server.py</code>, Python이 없으면 아래 명령 — 편집 모드 없이 보기만)
+          <pre>powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/portfolio-build/serve.ps1</pre></li>
         <li>또는 JetBrains IDE(Rider·WebStorm)에서 <code>index.html</code> 우클릭 → <b>Open in → Browser</b></li>
         <li>또는 Claude Code에게 "미리보기 띄워줘"라고 요청</li>
       </ol>`;
@@ -202,10 +212,52 @@ const PF = (() => {
   }
   function noData(root, err) { notice(root, '아직 포트폴리오 데이터가 없습니다', noDataHtml(err)); }
 
+  // ── 빌드한 뒤 바뀐 문서 알림: 내 PC의 미리보기에서만, 화면에 겹쳐 띄우는 한 줄(인쇄·PDF·PPTX·점검 결과에는 없음) ──
+  //   data/built-from.txt = 빌드가 push-check.sh stamp로 적은 문서 지문(한 줄에 `<지문> <경로>`). 지금 문서로 같은 지문을 내어 비교합니다.
+  //   지문 = CR을 뺀 내용의 git 번호(git hash-object와 같은 값). 지문 파일이나 그 줄이 없으면(예전 레포) 아무것도 하지 않습니다.
+  const isLocal = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  async function gitId(buf) {
+    const body = new Uint8Array(buf).filter((c) => c !== 13), head = new TextEncoder().encode(`blob ${body.length}\0`);
+    const all = new Uint8Array(head.length + body.length); all.set(head); all.set(body, head.length);
+    return [...new Uint8Array(await crypto.subtle.digest('SHA-1', all))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  // ids: 볼 프로젝트 폴더 · profile: profile.md도 볼지(포트폴리오 페이지). 돌려주는 값은 [이름, '바뀜' | '없음'] 목록
+  async function staleDocs(ids, profile) {
+    const res = await fetch('data/built-from.txt', { cache: 'no-cache' });
+    if (!res.ok) return [];
+    const rows = (await res.text()).split(/\r?\n/).map((l) => /^([0-9a-f]{40,64}) (.+)$/.exec(l)).filter(Boolean), out = [];
+    for (const [, id, path] of rows) {                                 // 하나씩: 미리보기 서버가 동시 연결을 거절할 수 있음
+      const dir = /^src\/([^/]+)\//.exec(path)?.[1];
+      if (dir ? !ids.includes(dir) : !(profile && path === 'profile.md')) continue;
+      const doc = await fetch(encodePath(path), { cache: 'no-cache' }).catch(() => null);
+      if (doc?.status === 404) out.push([dir || path, '없음']);
+      else if (doc?.ok && await gitId(await doc.arrayBuffer()) !== id) out.push([dir || path, '바뀜']);
+    }
+    return out;
+  }
+  async function staleBar(ids, { profile = false } = {}) {
+    if (!isLocal() || !window.crypto?.subtle) return [];
+    const list = await staleDocs(ids, profile).catch(() => []);
+    if (!list.length || document.querySelector('.pf-stale')) return list;
+    const names = (k) => list.filter((x) => x[1] === k).map((x) => x[0]).join(', ');
+    const msg = [names('바뀜') && `마지막 빌드 뒤에 바뀐 문서: <b>${esc(names('바뀜'))}</b>`, names('없음') && `없어졌거나 이름이 바뀐 문서: <b>${esc(names('없음'))}</b>`].filter(Boolean).join(' · ');
+    const bar = document.createElement('aside');
+    bar.className = 'pf-stale'; bar.dataset.pfUi = 'stale'; bar.setAttribute('role', 'status');
+    bar.innerHTML = `<style>.pf-stale{position:fixed;z-index:998;bottom:16px;left:0;right:0;margin:0 auto;box-sizing:border-box;width:fit-content;max-width:min(960px,calc(100vw - 16px));display:flex;gap:12px;align-items:center;
+      padding:8px 8px 8px 16px;border-radius:10px;border:1px solid #d9a400;background:#fff6d6;color:#3d2f00;font:500 14px/1.5 Pretendard,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.28)}
+      .pf-stale p{margin:0;min-width:0;overflow-wrap:anywhere}.pf-stale button{flex:none;min-height:32px;padding:0 12px;border:1px solid #b58900;border-radius:7px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+      [data-page="slides"] .pf-stale{top:8px;bottom:auto} /* 슬라이드 아래에는 조작 띠가 있음 */
+      @media (max-width:1199.98px){[data-page="doc"] .pf-stale{bottom:72px}} /* 상세 문서의 [목차]·[↑] 버튼(doc.css .doc-fab) 위로 */
+      @media print{.pf-stale{display:none!important}}</style><p>${msg} → <b>/portfolio-build</b>${list.some((x) => x[0] === 'profile.md') ? '(폴더 이름 없이)' : ''}를 다시 실행하면 반영됩니다(내 PC에서만 보이는 안내)</p><button type="button">닫기</button>`;
+    bar.querySelector('button').addEventListener('click', () => bar.remove());
+    document.body.appendChild(bar);
+    return list;
+  }
+
   // ── 문구 표(assets/strings.js): t(키, 값) · tab(data의 탭 값) · label(data의 카드 라벨 값) · 페이지 시작 때 loadStrings()로 theme/strings.tsv를 읽음 ──
   const { t, tab, label, load: loadStrings, report: stringsReport } = PFStr;
 
-  return { esc, inline, isUrl, shortUrl, loadJSON, loadText, encodePath, srcPath, projectUrl, docUrl, siteBase, visibleUrl, metaValue, teamLabel,
+  return { esc, inline, isUrl, shortUrl, loadJSON, loadText, encodePath, srcPath, projectUrl, docUrl, homeUrl, siteBase, visibleUrl, metaValue, teamLabel,
            slugger, normTitle, resolveHeading, keyOk, deckSceneFor, mdHtml, headingsOf, ICON, NEWTAB, link, markNewTab, themeTokens, applyTheme, contrast, hexRgb,
-           FILE_HELP, noDataHtml, isFile, notice, guardFileProtocol, noData, t, tab, label, loadStrings, stringsReport };
+           FILE_HELP, noDataHtml, isFile, notice, guardFileProtocol, noData, t, tab, label, loadStrings, stringsReport, staleBar };
 })();

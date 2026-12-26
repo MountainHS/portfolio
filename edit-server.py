@@ -332,10 +332,18 @@ class EditHandler(SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
 
+class PreviewServer(ThreadingHTTPServer):
+    """페이지 하나가 파일을 수십 개 동시에 받아도 연결을 거절하지 않게 대기열을 늘린 서버.
+
+    기본값(5)이면 Windows에서 슬라이드 여러 장을 한꺼번에 열 때 JS 파일이 빠져 "불러오는 중…"에서 멈춥니다(2026-12-27 병렬 검사에서 확인).
+    """
+    request_queue_size = 128
+
+
 def main():
     """포트를 정해 127.0.0.1에서 서버를 엽니다. Ctrl+C로 끕니다."""
     port = int(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PORT
-    server = ThreadingHTTPServer(("127.0.0.1", port), EditHandler)
+    server = PreviewServer(("127.0.0.1", port), EditHandler)
     # localhost로 열면 브라우저가 IPv6(::1)를 먼저 찾아, 같은 포트의 다른 서버(python -m http.server 등)로 갈 수 있음 → 127.0.0.1 주소로 안내
     print(f"미리보기 + 편집 서버: http://127.0.0.1:{port}  (포트폴리오 페이지·슬라이드·상세 문서 오른쪽 아래 [편집 모드])  끄기: Ctrl+C")
     print_edit_mode_stops()

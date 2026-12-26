@@ -5,11 +5,14 @@
 | 증상 | 원인과 해결 |
 |---|---|
 | 파일을 더블클릭하면 빈 화면 | 로컬 서버로 열어야 합니다 → [미리보기](tools/build.md#미리보기) |
-| `/portfolio-…` 명령이 목록에 없음 | 이 레포 폴더를 열고 Claude Code를 시작했는지 확인하세요. 방금 받은 명령이면 Claude Code를 새로 시작합니다. 방법 B로 만들었다면 숨김 폴더 `.claude/`가 복사됐는지 확인하세요. 옛 템플릿이면 [템플릿 업데이트 받기](tools/update.md#템플릿-업데이트-받기) |
-| "Python이 없습니다" | Windows에서는 `python` 대신 `py`를 써 보세요. 둘 다 없으면 [Python](https://www.python.org/downloads/) 3.8 이상을 설치(**Add python.exe to PATH** 체크)한 뒤 Claude Code를 다시 시작합니다. 장면 고치기는 Python 없이 동작하지 않습니다 |
+| `/portfolio-…` 명령이 목록에 없음 | 이 레포 폴더를 열고 Claude Code를 시작했는지 확인하세요. 방금 받은 명령이면 Claude Code를 새로 시작합니다. 방법 B로 만들었다면 숨김 폴더 `.claude/`가 복사됐는지 확인하세요. 옛 템플릿이면 [명령부터 새로 받기](tools/update.md#portfolio-update-명령이-없거나-오래됐다면) |
+| "Python이 없습니다" | Windows에서는 `python` 대신 `py`를 써 보세요. 둘 다 없으면 [Python](https://www.python.org/downloads/) 3.8 이상을 설치(**Add python.exe to PATH** 체크)한 뒤 Claude Code를 다시 시작합니다. 미리보기만 필요하면 설치하지 않아도 됩니다 → [미리보기](tools/build.md#미리보기). 장면 고치기는 Python 없이 동작하지 않습니다 |
 | README의 `docs/…` 링크가 열리지 않음 · `docs/` 폴더가 없음 | 예전 `/portfolio-update`로 받은 레포입니다(예전 명령은 `docs/`를 받지 않음). `/portfolio-update`를 한 번 더 입력하세요 → [`docs/` 폴더가 없다면](tools/update.md#docs-폴더가-없다면) |
 | `/portfolio-update`가 "템플릿이 아닌 곳에서 받게 됩니다"라며 멈춤 | 이 PC의 git 설정(`url.….insteadOf`)이 템플릿 주소를 다른 곳으로 바꾸고 있습니다. 일부러 넣은 설정인지 확인하거나 강사에게 문의하세요 → [더 알아 둘 것](tools/update.md#더-알아-둘-것) |
 | `/portfolio-build`가 내 프로젝트를 건너뜀 | 폴더 바로 아래에 `.md` 프로젝트 문서가 있는지 확인하세요. `_intake/`(재료집·발표자료)만 있으면 "아직 재료집 단계"로 건너뜁니다 |
+| 미리보기나 배포 주소에 포트폴리오 페이지 대신 `custom/` 페이지가 나옴 | 첫 화면을 `custom`으로 정해 둔 것입니다. 원래 페이지는 주소 뒤에 `portfolio.html`을 붙여 엽니다. 되돌리려면 → [첫 화면 고르기](tools/design.md#첫-화면-고르기) |
+| 미리보기가 "불러오는 중…"에서 멈춤 | 여러 페이지를 한꺼번에 열면 Python 서버가 일부 파일을 못 보내는 때가 있습니다(Windows). **새로고침**하고, 한 페이지씩 여세요. 자주 그러면 [PowerShell 서버](tools/build.md#미리보기)로 여세요 |
+| 미리보기에 노란 "마지막 빌드 뒤에 바뀐 문서" 안내가 나옴 | 문서나 `profile.md`를 고친 뒤 빌드하지 않은 것입니다 → `/portfolio-build`(프로필이면 폴더 이름 없이). 내 PC에서만 보입니다 |
 | 고친 것이 안 보임 | **Ctrl+F5**. 배포는 반영까지 1~2분(최대 10분) 걸립니다 |
 
 ## 배포
@@ -18,6 +21,7 @@
 |---|---|
 | 배포 주소가 404 | [format/06-deploy.md](../format/06-deploy.md) |
 | 이미지가 안 보임 (특히 배포 후에만) | 파일 이름 **대소문자**와 상대경로(`images/…`)를 확인하세요. Windows 미리보기에서는 열려도 Pages에서는 깨질 수 있습니다. `report.md`에 고칠 방법이 적힙니다 |
+| push가 "[포트폴리오] push를 잠깐 멈췄습니다"라며 멈춤 | 문서를 고친 뒤 `/portfolio-build`를 다시 실행하지 않았거나 `data/`를 커밋하지 않은 것입니다. 나온 안내대로 고치거나, 그대로 올리려면 **한 번 더 push**하세요 → [push 전 확인](tools/export.md#배포하기) |
 | 프로젝트가 페이지에 안 보임 | `data/`를 commit · push했는지, `profile.md`의 프로젝트 순서에 적은 폴더 이름이 대소문자까지 맞는지 확인하세요 |
 
 ## 슬라이드
@@ -29,6 +33,24 @@
 | 아래에 노란 **예전 데이터로 자동 구성** 띠 | `data/`가 예전 방식이라 임시로 꾸린 슬라이드입니다(템플릿 업데이트 직후에 흔함) → `/portfolio-build` |
 | 아래 띠 오른쪽에 빨간 숫자 | 미리보기에서만 보이는 장면 배치 점검 결과입니다(배포·PDF에는 안 나옴). Claude에게 "미리보기 배치 점검 결과 알려 줘" |
 | 고친 슬라이드 장면이 원래대로 돌아감 | 그 장면의 프로젝트 문서 절 제목을 바꾸면 풀립니다. `/portfolio-edit`로 다시 고치세요 |
+
+## 디자인 · 첫 화면
+
+| 증상 | 원인과 해결 |
+|---|---|
+| 첫 화면을 `custom`으로 바꿨는데 원래 페이지가 나옴 | ① 주소가 `…/index.html`이 아니라 `…/`로 끝나는지 ② `profile.md`를 고친 뒤 `/portfolio-build`를 실행했는지 ③ `custom/index.html`이 있는지(배포라면 `custom/`과 `data/`를 commit · push했는지) 차례로 확인하세요. `index.html`을 내 페이지로 바꾼 레포에서는 이 설정이 적용되지 않습니다 → [첫 화면 고르기](tools/design.md#첫-화면-고르기) |
+| 첫 화면에 [PDF로 저장] 버튼이 없음 | 내가 만든 페이지라서입니다. 제출용 PDF는 `…/portfolio.html`에서 저장합니다 → [PDF로 제출하기](tools/export.md#pdf로-제출하기) |
+| `theme/my.css`에 썼는데 그대로임 | 예시 줄 앞뒤의 `/*`와 `*/`를 지웠는지, `[data-page="…"]`의 페이지 이름이 맞는지 보고 **Ctrl+F5**. `custom/` 페이지나 통째로 바꾼 `index.html`은 이 파일을 읽지 않으니 그 페이지 안에서 고치세요 → [내 CSS로 고치기](tools/design.md#내-css로-고치기) |
+| `theme/my.css`를 고친 뒤 PDF 쪽수가 늘거나, 휴대폰에서 옆으로 밀리거나, 슬라이드에 빨간 숫자가 늘어남 | → [내 CSS로 고치기](tools/design.md#내-css로-고치기)의 "하지 말 것" 표. 급하면 방금 넣은 규칙을 지우면 돌아옵니다 |
+| 슬라이드 글자를 키웠는데 몇 장면만 작음 | 자리가 모자란 장면은 카드 글자가 15px인 촘촘한 틀로 바뀝니다. 키우는 정도를 줄이거나 `/portfolio-edit`로 그 장면의 글을 줄이세요 |
+| `/portfolio-theme`가 `[멈춤]`이라고 하며 테마를 쓰지 않음 | `theme/theme.css`에 닫히지 않은 괄호·따옴표·주석이 있거나 파일이 UTF-8로 저장되지 않은 것입니다. 파일은 바뀌지 않았습니다. 메시지에 나온 줄을 고치거나 UTF-8로 다시 저장한 뒤 한 번 더 하세요 |
+
+## 템플릿 업데이트
+
+| 증상 | 원인과 해결 |
+|---|---|
+| 업데이트한 뒤 페이지가 이상함 | 먼저 `/portfolio-build`를 다시 실행하고 **Ctrl+F5**. 그래도 이상하면 `/portfolio-update 되돌리기` |
+| GitHub의 [Sync fork]에서 충돌이 남 · "Discard commits"를 누르라고 나옴 | 누르지 마세요. **내가 커밋한 작업이 사라집니다.** 업데이트는 `/portfolio-update`로 받습니다 → [Sync fork 버튼은 쓰지 마세요](tools/update.md#github의-sync-fork-버튼은-쓰지-마세요) |
 
 ## PPTX · 문구
 

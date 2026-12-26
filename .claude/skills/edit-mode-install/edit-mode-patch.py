@@ -43,6 +43,7 @@ def loader_step(html_path):
 GROUPS = [
     ('상세 문서 (doc.html)', [loader_step('doc.html')]),
     ('포트폴리오 페이지 (index.html)', [loader_step('index.html')]),
+    ('포트폴리오 페이지 고정 주소 (portfolio.html)', [loader_step('portfolio.html')]),
     ('슬라이드 (project.html)', [loader_step('project.html')]),
 ]
 

@@ -12,8 +12,8 @@ argument-hint: "<레퍼런스 주소 | (스크린샷 첨부)> [덧붙일 요청]
 내 포트폴리오의 절(머리·자기소개·기술 스택·프로젝트 소개·기능 소개·한눈에 보기·연락처)에 맞춘 뒤 **`theme/layout.json` 한 파일**에 씁니다.
 그 파일은 `/portfolio-custom`(직접 생성 모드)이 읽어 `custom/index.html`을 그 배치로 그립니다.
 
-- **쓰는 파일은 `theme/layout.json` 하나뿐입니다.** 렌더러(`index.html`·`project.html`·`doc.html`·`assets/`)·`src/`·`profile.md`·`data/`·`custom/`은 고치지 않습니다.
-  포트폴리오 페이지(`index.html`)와 제출 PDF의 배치는 그대로입니다(A4 인쇄와 슬라이드 측정이 고정 배치에 맞춰져 있음). 배치를 바꾼 페이지는 `custom/` 쪽에 따로 생깁니다.
+- **쓰는 파일은 `theme/layout.json` 하나뿐입니다.** 렌더러(`index.html`·`portfolio.html`·`project.html`·`doc.html`·`assets/`)·`src/`·`profile.md`·`data/`·`custom/`은 고치지 않습니다.
+  포트폴리오 페이지(`portfolio.html`)와 제출 PDF의 배치는 그대로입니다(A4 인쇄와 슬라이드 측정이 고정 배치에 맞춰져 있음). 배치를 바꾼 페이지는 `custom/` 쪽에 따로 생깁니다.
 - **글·그림·로고·회사/서비스 이름·주소는 가져오지 않습니다.** 측정 스크립트는 상자의 위치·크기·배경 유무·글자 크기 같은 숫자만 잽니다. 남의 페이지를 베낀 포트폴리오가 되면 안 됩니다.
 - 색·모양·영문 글꼴은 이 명령이 아니라 `/portfolio-theme`입니다. 둘은 함께 써도 됩니다.
 
@@ -57,12 +57,12 @@ argument-hint: "<레퍼런스 주소 | (스크린샷 첨부)> [덧붙일 요청]
 
 | 내 절 (`layout.json` 키) | 무엇이 들어가나 | 어울리는 레퍼런스 띠(제안) |
 |---|---|---|
-| `cover` 머리 | 이름·한 줄 정체성·연락처 버튼 | 첫 화면(`hero`) |
+| `cover` 머리 | 이름·한 줄 정체성·연락처 버튼 · 적었으면 학력·수상·도구 | 첫 화면(`hero`) |
 | `intro` 자기소개 | 2~3문장 글 | 글 중심 한 단(`text`) |
 | `stack` 기술 스택 | 기술 이름 + 어디에 썼는지 + 근거 프로젝트 | 줄마다 나뉜 목록(`list`·`rows`), 작은 카드 격자(`cards`), 여러 단(`columns`) |
 | `project` 프로젝트 소개 | 대표 이미지 + 정보 + 개발 의도 + 링크 | 그림 한쪽 + 글(`split` 그림 왼쪽/오른쪽) |
 | `features` 기능 소개 | 기능 화면 + 번호 · 제목 · 설명 | 카드마다 그림(`cards`), 그림 + 목록(`split`), 그림이 있는 줄 목록(`rows` 그림 쪽) |
-| `glance` 한눈에 보기 | 프로젝트 요약(이름·한 줄 소개·핵심 기술·역할·링크) | 그림 없는 카드(`cards`), 여러 단 줄 목록(`rows`) |
+| `glance` 한눈에 보기 | 프로젝트 요약(이름·한 줄 소개·핵심 기술·역할·링크) · 적었으면 기타 프로젝트 | 그림 없는 카드(`cards`), 여러 단 줄 목록(`rows`) |
 | `contact` 연락처 | 연락처 + 프로젝트별 링크 | 마지막 띠(`footer`) |
 | `page.nav` 머리 막대 | 절 이동 | `nav`(화면 위 고정이면 `"sticky"`) |
 
@@ -89,7 +89,7 @@ argument-hint: "<레퍼런스 주소 | (스크린샷 첨부)> [덧붙일 요청]
 
 - 쓰지 않는 띠: 7(로고가 줄지어 있는 띠) …
 - 가져오지 않는 것: 글·그림·로고·색. 색과 글꼴은 /portfolio-theme 또는 /portfolio-custom의 디자인 요청으로 정합니다.
-- 포트폴리오 페이지(index.html)와 제출 PDF는 바뀌지 않습니다. 이 배치는 /portfolio-custom으로 만드는 custom/index.html에 쓰입니다.
+- 포트폴리오 페이지(portfolio.html)와 제출 PDF는 바뀌지 않습니다. 이 배치는 /portfolio-custom으로 만드는 custom/index.html에 쓰입니다.
 ````
 
 ## 5. 쓰기 — `theme/layout.json`
@@ -146,7 +146,7 @@ python -c "import json,sys; d=json.load(open('theme/layout.json',encoding='utf-8
 다음 할 일
 1. /portfolio-custom 을 직접 입력하면 이 배치로 custom/index.html을 만듭니다. 색·분위기는 뒤에 덧붙여 말하세요(예: /portfolio-custom 다크 톤, 강조색은 내 색).
 2. 결과를 미리보기(…/custom/)로 보고, 마음에 들면 theme/layout.json과 custom/index.html을 커밋·push하세요.
-- 포트폴리오 페이지(index.html)와 제출 PDF는 그대로입니다. 배치를 바꾼 페이지는 …/custom/ 주소에 따로 생깁니다.
+- 포트폴리오 페이지(portfolio.html)와 제출 PDF는 그대로입니다. 배치를 바꾼 페이지는 …/custom/ 주소에 따로 생깁니다.
 - 배치를 다시 뽑으려면 다른 주소나 스크린샷으로 /portfolio-layout, 지우려면 /portfolio-layout 되돌리기
 ```
 

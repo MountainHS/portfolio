@@ -173,3 +173,13 @@ paths:
 - **장면 각주**: `deck.slides[].footnote`(글 조각) → 본문 아래 `※` 한 줄(`.dk-footnote`).
 - **회고 칸 두 줄**: 편집 모드에서 회고 칸(`regret`·`plan`)도 Enter로 두 줄까지. data에는 줄바꿈 든 글자, `buildRetro`의 `retroCell`이 `<br>`로 그립니다. 공통 검사 `retrospective follows source order…`는 칸 `innerText`로 비교합니다.
 - `/portfolio-update`·원본 머지가 덮으면 다시 넣을 곳: `assets/md-blocks.js`(`isDeckHtml`·`html` 묶음·지문), `assets/project-deck.js`(`vboxHtml` html 분기·`footnote`·`retroCell`), `assets/deck-common.js`(`natOf` html·`pad`), `assets/doc.js`(html 블록 제거), `assets/deck-theme.css` 끝 `[포크]` 두 묶음, `deck-edits.py`(`KINDS`·`KIND_KO`·`end_fence`·`SLIDE_FIELDS` footnote·검증), `portfolio-edits.py`·`assets/deck-edit.js`(`RETRO_TWO_LINE_FIELDS`), `tools/deck-checks.mjs` 회고 칸 `innerText`.
+
+## 원본 머지 기록 (이 포크 전용)
+
+- **2026-12-27, 원본 `97455ef` 병합.** 충돌은 한쪽을 버리지 않고 합쳤습니다. 다음 머지 때도 같은 기준을 씁니다.
+  - `assets/portfolio.css`·`portfolio.js` 화면은 포크 B안 그대로. 원본의 새 칸(학력·수상·도구 `.resume`, 기타 프로젝트 `#others`, 기능별 선택 이유 `.feat .why`)만 B안 DOM에 더함.
+  - 상세 문서 폭은 원본의 한 폭 56rem(896px)을 받음. 포크 값 44rem + 그림 1120px은 원본이 고친 "그림·코드가 본문 밖으로 나감" 문제와 한 묶음이라 뺌. 목차 h4는 원본처럼 읽는 절만 펼침.
+  - 장면이 하나뿐인 장은 장 표지가 없음(원본 J13). 회고 절이 장이면 회고 장면은 그 장의 마지막. `tools/deck-checks.mjs`도 이 규칙으로 봄.
+  - `layout: elk`가 이제 실제로 적용됨(Hive Purge 다이어그램 5개). mermaid는 12.1.0 유지.
+- **`assets/`·`index.html`을 고친 커밋마다** `node tools/asset-version.mjs .`를 마지막에 한 번 실행합니다. 주소의 `?v=` 값과 `portfolio.html`을 다시 만듭니다(안 하면 방문자가 옛 JS를 볼 수 있음).
+- 검사를 동시에 돌릴 때는 프로세스마다 `edit-server.py <포트>`를 따로 띄우고, 옛 주소 확인은 `--aliases 1/3`처럼 나눕니다(나눈 조각을 모두 돌려야 전체 확인).

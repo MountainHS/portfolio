@@ -5,6 +5,9 @@ report.md
 src/*/_intake/
 report-intake.md
 
+# 공개하지 않을 내 자료 (레포 맨 위에 _private/ 폴더를 만들어 씀 — 커밋되지 않음)
+/_private/
+
 # OS·에디터
 .DS_Store
 Thumbs.db

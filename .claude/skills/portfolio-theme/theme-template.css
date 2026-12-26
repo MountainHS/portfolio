@@ -3,6 +3,7 @@
    참고한 화면: {스크린샷을 한 줄로 — 사이트·회사 이름, 로고, 문구는 적지 않음}
    뽑은 인상: {예: 검은 바탕 · 파랑→보라 그러데이션 · 둥근 큰 카드 · 알약 버튼 · 굵은 기하학 영문}
    값을 고쳐도 됩니다(저장 → 새로고침). 손잡이 설명: .claude/skills/portfolio-theme/rules.md
+   글자 크기·여백처럼 직접 쓰는 규칙은 이 파일 말고 theme/my.css에 적으세요.
    이 파일은 /portfolio-update가 건드리지 않습니다. 기본 테마로 되돌리기: /portfolio-theme 되돌리기
    ───────────────────────────────────────────────────────────── */
 @import url("https://cdn.jsdelivr.net/npm/@fontsource/{패키지}@5.3.0/latin-700.css");   /* 영문 라벨 글꼴 — Montserrat·Pretendard면 두 줄 모두 지움 */

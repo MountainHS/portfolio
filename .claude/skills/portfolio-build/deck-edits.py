@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """장면 고치기 적용 스크립트 — /portfolio-edit·/portfolio-build가 실행합니다(수강생이 직접 실행하지 않아도 됩니다).
 
-src/<폴더>/deck-edits.json(장면 고치기 파일: 고정한 장면 pin + 숨긴 장면 hide)을
+src/<폴더>/deck-edits.json(장면 고치기 파일: 고정한 장면 pin + 숨긴 장면 hide + 고른 배치 arrange)을
 data/projects/<폴더>.json의 슬라이드(deck)에 반영합니다. 형식과 규칙은 schema.md 「장면 고치기 파일」.
   - 빌드가 만든 장면 목록은 deck.base에 보관합니다 → 되돌리기·다시 적용해도 결과가 같습니다(멱등).
   - 글을 만들지 않습니다. 고친 장면의 원문 그대로(verbatim: true) 글 조각이 원문 그 절에 정말 있는지 검사만 합니다.
@@ -20,13 +20,16 @@ data/projects/<폴더>.json의 슬라이드(deck)에 반영합니다. 형식과 
                                     빈 새 장면(그 장면 바로 뒤, 같은 장). 필드는 직접 채움
   python .claude/skills/portfolio-build/deck-edits.py hide <폴더> <장면> [--into <남길 장면>]
                                     장면 숨기기. --into = 합치기(남길 장면도 고정, 두 항목은 한 묶음)
+  python .claude/skills/portfolio-build/deck-edits.py arrange <폴더> <장면> [--place left|right|top|bottom] [--ratio small|medium|large] [--visuals row|col]
+                                    시각 자료의 자리·폭·놓는 방향 고르기(장면을 고정하지 않음). 이미 고른 칸은 남고 적은 칸만 바뀜. --auto = 자동으로
   python .claude/skills/portfolio-build/deck-edits.py undo <폴더> <장면> | --all
-                                    고친 것 지우기(되돌리기). 나누기·합치기 묶음은 함께 지움
+                                    고친 것과 고른 배치 지우기(되돌리기). 나누기·합치기 묶음은 함께 지움
 <장면>에는 key, d-<key>, #s=d-<key>, 나뉜 장면 주소(d-<key>-2·d-<key>-t1)를 모두 쓸 수 있습니다.
-pin·add·hide·undo는 고치기 파일만 바꿉니다. 그다음 apply를 실행해야 data에 반영됩니다.
+pin·add·hide·arrange·undo는 고치기 파일만 바꿉니다. 그다음 apply를 실행해야 data에 반영됩니다.
 """
 import argparse
 import copy
+import difflib
 import hashlib
 import html
 import json
@@ -46,6 +49,19 @@ KINDS = ('mermaid', 'code', 'table', 'image', 'html')   # [포크] html = 프로
 SLIDE_FIELDS = ('key', 'chapter', 'layout', 'presentation', 'panels', 'tab', 'title', 'lead', 'keywords', 'sectionPath', 'points', 'visuals', 'codeEvidence', 'footnote')   # [포크] footnote = 장면 각주(글 조각)
 PRESENTATIONS = ('steps', 'stack', 'comparison', 'columns', 'pair', 'cycle', 'side-notes', 'stage-table', 'paired', 'visual-notes', 'feature-rows', 'phase-timeline', 'visual-pair-table', 'result-rows', 'flow-table')
 NO_POINT_PRESENTATIONS = ('pair', 'comparison', 'visual-pair-table')     # [포크] 렌더러(project-deck.js)가 points를 출력하지 않는 배치
+# 고른 배치: place = 시각 자료가 놓이는 쪽, ratio = 시각 자료의 폭(place가 left·right일 때만), visuals = 시각 자료끼리 나란히·쌓기
+ARRANGE = {'place': ('left', 'right', 'top', 'bottom'), 'ratio': ('small', 'medium', 'large'), 'visuals': ('row', 'col')}
+KNOWN = {                                                          # 자리마다 쓸 수 있는 칸. 여기에 없는 칸은 [권장]으로 알림(조용히 버리지 않음)
+    'top': ('schemaVersion', 'pin', 'hide', 'arrange', 'portfolio', 'chapterOptions', 'retro', 'editModePortfolio', 'deckText'),
+    'pin': SLIDE_FIELDS + ('after', 'from', 'group', 'edited'),
+    'hide': ('key', 'from', 'group', 'into'),
+    'arrange': ('key', 'from') + tuple(ARRANGE),
+    'point': ('label', 'text', 'verbatim', 'lines'),
+    'visual': ('kind', 'n', 'fp', 'lines', 'src', 'w', 'h', 'caption', 'sectionPath', 'view'),
+    'piece': ('text', 'verbatim'),
+}
+ALIAS = {'arrange': 'place·ratio·visuals', 'place': 'place', 'ratio': 'ratio', 'direction': 'place', 'position': 'place', 'side': 'place', 'align': 'place',
+         'width': 'ratio', 'size': 'ratio', 'scale': 'ratio'}      # 배치를 뜻하는 말 → arrange 목록의 칸
 KIND_KO = {'mermaid': '다이어그램', 'code': '코드', 'table': '표', 'image': '그림', 'html': 'HTML 그림'}
 
 for _s in (sys.stdout, sys.stderr):                                # Claude가 읽는 파이프는 UTF-8로(한글 깨짐 방지)
@@ -70,6 +86,10 @@ def norm_text(s):                                                 # /portfolio-b
 
 def squash(s):                                                    # md-blocks.js squash
     return re.sub(r'\s+', ' ', str(s or '')).strip()
+
+
+def cut60(s):                                                     # 코드·다이어그램 지문: 60자로 자르고 끝에 걸린 빈칸을 뗌(md-blocks.js cut60)
+    return squash(s)[:60].rstrip()
 
 
 def norm_src(s):                                                  # md-blocks.js normSrc
@@ -162,7 +182,7 @@ class Doc:
                 if y and not (kind == 'mermaid' and y.startswith('%%')) and not (kind == 'html' and y.startswith('<!--')):
                     first = y
                     break
-            self.blocks.append({'kind': kind, 'line': fstart, 'fp': squash(first)[:60]})
+            self.blocks.append({'kind': kind, 'line': fstart, 'fp': cut60(first)})
 
         i, n = 0, len(L)
         while i < n:
@@ -374,6 +394,7 @@ def write_text(path, text, bom=False):                           # Path.write_te
 class Report:
     def __init__(self, pid):
         self.pid, self.lines, self.review, self.errors = pid, [], [], 0
+        self.homes = {'pin': {}, 'hide': {}, 'arrange': {}}        # 고치기 항목의 key → 닿은 장면 key(다시 빌드로 key가 바뀌면 다름). pin은 그 밑의 빌드 장면 key(더한 장면은 None)
 
     def add(self, grade, msg):
         if grade == '필수':
@@ -397,7 +418,7 @@ def vsig(v, slide_path):
     k = v.get('kind')
     if k == 'image':
         return '%s|image|%s|%s' % (last, norm_src(v.get('src')), v.get('n') or 1)
-    return '%s|%s|%s|%s' % (last, k, v.get('n') or 1, norm_text(v.get('fp'))[:60])
+    return '%s|%s|%s|%s' % (last, k, v.get('n') or 1, norm_text(v.get('fp') if k == 'table' else cut60(v.get('fp')))[:60])
 
 
 def sigs(slide):
@@ -411,6 +432,18 @@ def last_title(slide_or_path):
 
 def anchor_of(slide):
     return {'key': slide.get('key'), 'sectionPath': slide.get('sectionPath') or [], 'sig': sigs(slide)}
+
+
+def near_anchor(slide, frm):                                       # 같은 절이고 시각 자료가 하나라도 겹치는가(그림이 더해지거나 빠진 같은 장면)
+    return last_title(slide) == last_title(frm) and (sigs(slide) == sorted(frm.get('sig') or []) or bool(set(sigs(slide)) & set(frm.get('sig') or [])))
+
+
+def same_anchor(slide, frm):                                       # 닻(절 + 시각 자료 서명)이 가리키는 장면인가
+    return last_title(slide) == last_title(frm) and sigs(slide) == sorted(frm.get('sig') or [])
+
+
+def find(slides, key):
+    return next((s for s in slides if isinstance(s, dict) and s.get('key') == key), None)
 
 
 def is_piece(x, allow_empty=False):
@@ -427,6 +460,56 @@ def is_point(x):
             ('lines' not in x or (isinstance(x['lines'], list) and len(x['lines']) == 2 and
              all(isinstance(line, str) and line.strip() for line in x['lines']) and
              ' '.join(x['lines']) == x['text'])))
+def unknown(o, kind, where=''):
+    """모르는 칸마다 알림 글. 배치를 뜻하는 말이면 맞는 자리를, 비슷한 칸이 있으면 그 이름을 함께"""
+    out = []
+    for k in o if isinstance(o, dict) else ():
+        if k in KNOWN[kind]:
+            continue
+        near = difflib.get_close_matches(k, KNOWN[kind], 1, 0.72)
+        if kind == 'arrange' and k in ALIAS:
+            tip = ' → "%s"에 적으세요' % ALIAS[k]
+        elif kind in ('pin', 'top') and k in ALIAS:
+            tip = ' → 배치는 파일 맨 위 arrange 목록의 %s에 적습니다(명령 arrange)' % ALIAS[k]
+        else:
+            tip = ' → "%s"의 오타인가요?' % near[0] if near else ''
+        out.append('%s모르는 칸 "%s"는 쓰지 않았습니다%s' % (where, k, tip))
+    return out
+
+
+def unknown_in_pin(p):
+    def items(f):
+        return enumerate(p[f] if isinstance(p.get(f), list) else [])
+    out = unknown(p, 'pin') + unknown(p.get('title'), 'piece', 'title의 ') + unknown(p.get('lead'), 'piece', 'lead의 ')
+    for i, x in items('points'):
+        out += unknown(x, 'point', 'points[%d]의 ' % i)
+    for i, v in items('visuals'):
+        out += unknown(v, 'visual', 'visuals[%d]의 ' % i) + unknown(v.get('caption') if isinstance(v, dict) else None, 'piece', 'visuals[%d].caption의 ' % i)
+    return out
+
+
+def usable_arrange(x, slide):
+    """고른 배치 중 이 장면에서 쓸 수 있는 칸만 → (칸, 뺀 이유 목록). 뺀 칸은 자동으로 그림"""
+    out, say = {}, []
+    lay, vis, pts = slide.get('layout'), slide.get('visuals') or [], slide.get('points') or []
+    for f, ok in ARRANGE.items():
+        if x.get(f) is None:
+            continue
+        if x[f] not in ok:
+            why = '%r는 쓸 수 없는 값입니다(%s 중 하나)' % (x[f], ' · '.join(ok))
+        elif lay == 'screens':
+            why = '화면 2~3열(screens) 틀에서는 쓰이지 않습니다'
+        elif f == 'visuals' and len(vis) < 2:
+            why = '시각 자료가 2개 이상일 때만 쓰입니다'
+        elif f != 'visuals' and not (vis and pts):
+            why = '요점이 없어 시각 자료가 가로 전체를 쓰는 장면입니다' if vis else '시각 자료가 없는 장면입니다'
+        elif f == 'ratio' and out.get('place') not in ('left', 'right'):
+            why = '시각 자료가 왼쪽·오른쪽일 때만 쓰입니다(place를 left나 right로)'
+        else:
+            out[f] = x[f]
+            continue
+        say.append('%s: %s → 이 칸은 자동으로 둡니다' % (f, why))
+    return out, say
 
 
 def validate(p, chapters, doc):
@@ -663,7 +746,7 @@ def validate(p, chapters, doc):
             warns.append('visuals[%d]: §%s에 %s가 %d개뿐입니다(n=%d, 미리보기에 빨간 띠)' % (i, vh['text'], KIND_KO[kind], len(bl), nth))
             continue
         got, want = bl[nth - 1]['fp'], squash(v['fp'])
-        if (got != want) if kind == 'table' else (got[:60] != want[:60]):
+        if (got != want) if kind == 'table' else (cut60(got) != cut60(want)):
             warns.append('visuals[%d]: §%s의 %s %d번째 지문이 다릅니다 — 원문 "%s"(미리보기에 빨간 띠)' % (i, vh['text'], KIND_KO[kind], nth, got))
         view = v.get('view') or {}
         if kind == 'code' and view.get('highlights'):
@@ -697,14 +780,30 @@ def validate(p, chapters, doc):
     return errs, warns, pieces, cross
 
 
-def scene_count(chapters, slides, data):
-    used = {s.get('chapter') for s in slides}
+CHAPTER_COVER_MIN = 2                                              # 장면이 이 수 이상인 장에만 장 표지(결정 J13). assets/project-deck.js의 CHAPTER_COVER_MIN과 같아야 함
+
+
+def has_retro(data):                                              # [포크] deck.retro의 hideAchieved·omitPairs로 숨긴 것은 뺌
     retro = data.get('retro') or {}
     settings = ((data.get('deck') or {}).get('retro') or {})
     pairs = max(len(retro.get('regrets') or []), len(retro.get('plans') or []))
     remaining = any(i not in settings.get('omitPairs', []) for i in range(1, pairs + 1))
-    has_retro = remaining or (not settings.get('hideAchieved') and bool(retro.get('achieved')))
-    return len(slides) + len([c for c in chapters if c in used]) + 3 + (1 if has_retro else 0)
+    return remaining or (not settings.get('hideAchieved') and bool(retro.get('achieved')))
+
+
+def covered(slides, data):                                         # 장 표지가 생기는 장들. 회고가 붙는 장(그 장의 제목 = retro.section)은 회고도 장면 하나로 셈
+    n = {}
+    for s in slides:
+        n[s.get('chapter')] = n.get(s.get('chapter'), 0) + 1
+    want = norm_title((data.get('retro') or {}).get('section') or '')
+    host = next((c.get('key') for c in (data.get('deck') or {}).get('chapters') or [] if c.get('key') in n and want and last_title(c) == want), None)
+    if host is not None and has_retro(data):
+        n[host] += 1
+    return {k for k, v in n.items() if v >= CHAPTER_COVER_MIN}
+
+
+def scene_count(slides, data):
+    return len(slides) + len(covered(slides, data)) + 3 + (1 if has_retro(data) else 0)
 
 
 def deck_scene_for(slides, section):                               # PF.deckSceneFor와 같은 규칙
@@ -729,6 +828,10 @@ def apply_edits(data, edits, doc, rep):
     else:
         base = cur
     base = copy.deepcopy(base)
+    if any('arrange' in s for s in base):                          # 원본에서는 늘 뗌 → 자동으로 되돌리면 깨끗이 지워짐
+        for s in base:
+            s.pop('arrange', None)
+        rep.add('참고', '빌드 결과에 섞여 있던 배치(arrange)를 뺐습니다. 배치는 deck-edits.json의 arrange 목록에서만 정합니다')
     if any(s.get('edited') for s in base):
         rep.add('권장', '빌드 결과에 고친 장면 표시(edited)가 남아 있습니다. /portfolio-build가 고친 장면을 빌드 결과로 옮겨 적은 것 같습니다(되돌리기가 원래 장면으로 돌아가지 않을 수 있음)')
         for s in base:
@@ -749,7 +852,7 @@ def apply_edits(data, edits, doc, rep):
                 return hit[0], 'key'
             return hit[0], 'conflict'
         if frm:
-            c = [s for s in S if not s.get('edited') and last_title(s) == want_last and sigs(s) == sorted(frm.get('sig') or [])]
+            c = [s for s in S if not s.get('edited') and same_anchor(s, frm)]
             if len(c) == 1:
                 return c[0], 'anchor'
         return None, 'missing'
@@ -785,6 +888,7 @@ def apply_edits(data, edits, doc, rep):
             continue
         S.remove(t)
         removed.append(t)
+        rep.homes['hide'][h['key']] = t.get('key')
         if how == 'anchor':
             rep.add('참고', '숨길 장면 "%s"는 다시 빌드로 key가 "%s"로 바뀌어 같은 절·같은 그림으로 찾아 숨겼습니다' % (h['key'], t.get('key')))
     pins, seen, applied = edits.get('pin') or [], set(), []
@@ -796,6 +900,8 @@ def apply_edits(data, edits, doc, rep):
             rep.add('필수', 'pin 항목은 장면 객체여야 합니다')
             continue
         k = p.get('key')
+        for m in unknown_in_pin(p):                                # 오타가 아래 [필수] 오류의 원인일 때가 많아 먼저 알림
+            rep.add('권장', '고친 장면 "%s": %s' % (k, m))
         frm = frm_of(p, '고친 장면')
         t, how = find_target(k, frm, p.get('sectionPath'))
         if how == 'conflict':
@@ -806,6 +912,8 @@ def apply_edits(data, edits, doc, rep):
             rep.add('권장', '고친 장면 "%s"가 원래 장면(§%s)을 잃었습니다(프로젝트 문서의 절 제목을 바꾸거나 절을 없앴나요?) → 고친 내용을 반영하지 않았습니다. /portfolio-edit로 다시 고치거나 되돌리세요'
                     % (k, ' › '.join(frm.get('sectionPath') or [])))
             continue
+        if isinstance(k, str):
+            rep.homes['pin'].setdefault(k, t.get('key') if t is not None else None)
         errs, warns, pieces, cross = validate(p, chapters, doc)
         if k in seen:
             errs.append('같은 key의 고친 장면이 둘 이상')
@@ -861,16 +969,69 @@ def apply_edits(data, edits, doc, rep):
         if all(last_title(s) in shown.get(vsig(v, s.get('sectionPath')), ()) for v in s['visuals']):
             S.remove(s)
             rep.add('참고', '빌드 장면 "%s"의 그림이 모두 고친 장면에 이미 있어 뺐습니다(겹침 방지)' % s.get('key'))
+    # 고른 배치: 장면을 고정하지 않고, 다 반영한 장면 위에 얹음(글·그림은 빌드 것이라 edited 표시를 붙이지 않음)
+    #   어느 장면인가: ① 같은 key이고 닻(from)과 그림이 하나라도 겹침(빌드의 key 규칙과 같은 기준) ② 닻이 똑같은 장면 하나(다시 빌드가 그 key를 다른 장면에 줌) ③ 같은 key(절 제목이나 그림이 모두 바뀜)
+    over = {b: k for k, b in rep.homes['pin'].items() if b}        # 빌드 장면 → 그 위의 고친 장면
+
+    def home_of(x):
+        """배치 항목의 (지금 장면 key, 빌드 장면 key, ①·②로 찾았나) 또는 None"""
+        k, pins_ = x['key'], rep.homes['pin']
+        if k in pins_ and pins_[k] is None:                        # 더한 장면
+            return k, None, True
+        frm = frm_of(x, '배치를 고른 장면')
+        b = find(base, pins_.get(k) or k)
+        if frm and k in pins_ and near_anchor(next(s for s in pins if isinstance(s, dict) and s.get('key') == k), frm):
+            return k, pins_[k], True                               # 고친 장면은 그 글과 그림이 그대로라 밑의 빌드 장면이 바뀌어도 그 장면
+        same = [s for s in base if frm and same_anchor(s, frm)]
+        sure = bool(b and (not frm or near_anchor(b, frm)))
+        if not sure and len(same) == 1:
+            b, sure = same[0], True
+        if not b or (same and not sure):                           # 없거나, 닻이 같은 장면이 여럿
+            return None
+        return over.get(b.get('key'), b.get('key')), b.get('key'), sure
+
+    arranged, plan = set(), []
+    for x in edits.get('arrange') or []:
+        k = x.get('key') if isinstance(x, dict) else None
+        if not isinstance(k, str) or k in arranged:
+            rep.add('권장', '배치 항목 %s → 쓰지 않았습니다' % ('"%s": 같은 장면이 두 번 있습니다' % k if isinstance(k, str) else '%r: {"key", "place", …}이어야 합니다' % (x,)))
+            continue
+        arranged.add(k)
+        for m in unknown(x, 'arrange'):
+            rep.add('권장', '배치를 고른 장면 "%s": %s' % (k, m))
+        plan.append((x, home_of(x)))
+    sure_of = {h[0] for _, h in plan if h and h[2]}
+    for x, h in plan:
+        k = x['key']
+        if h is None or h[0] in rep.homes['arrange'].values() or (not h[2] and h[0] in sure_of):   # 뒤 둘: 그 장면은 다른 항목의 것
+            rep.add('권장', '배치를 고른 장면 "%s"를 찾지 못했습니다(다시 빌드로 장면이 바뀌었나요?) → 그 배치는 쓰지 않았습니다' % k)
+            continue
+        rep.homes['arrange'][k] = h[0]
+        t = find(S, h[0]) or find(S, h[1])
+        if t is None:                                              # 빌드에는 있는데 슬라이드에 없음 = 숨김·합치기·겹침 방지. 빌드에도 없음 = 더한 장면이 [필수] 오류
+            rep.add('참고', '배치를 고른 장면 "%s"는 %s' % (h[0], '지금 숨겨져 있어 배치도 쉽니다(다시 보이면 돌아옴)' if h[1] else '아직 반영되지 않아 배치도 쉽니다(위의 [필수]를 고치면 함께 반영)'))
+            continue
+        if h[0] != k:
+            rep.add('참고', '배치를 고른 장면 "%s"는 다시 빌드로 key가 "%s"로 바뀌어 같은 절·같은 그림으로 찾아 반영했습니다' % (k, h[0]))
+        arr, say = usable_arrange(x, t)
+        for m in say:
+            rep.add('권장', '배치를 고른 장면 "%s"의 %s' % (k, m))
+        if arr:
+            t['arrange'] = arr
     # 장이 빈 경우 · 포트폴리오 페이지 기능 소개의 [슬라이드 열기] 연결
     left = {s.get('chapter') for s in S}
     gone = [c for c in chapters if c in {s.get('chapter') for s in base} and c not in left]
     for c in gone:
-        rep.add('참고', '장 "%s"에 장면이 남지 않아 그 장 표지와 목차 항목이 빠집니다' % titles.get(c, c))
+        rep.add('참고', '장 "%s"에 장면이 남지 않아 그 장이 목차에서 빠집니다' % titles.get(c, c))
+    was, now = covered(base, data), covered(S, data)
+    for c in chapters:
+        if (c in was) != (c in now) and c in left:
+            rep.add('참고', '장 "%s": %s → 뒤 장면의 번호가 바뀝니다' % (titles.get(c, c), '장면이 둘 이상이 되어 장 표지가 생깁니다' if c in now else '장면이 하나만 남아 장 표지가 빠집니다(장 번호는 그 장면에 표시)'))
     for hl in data.get('highlights') or []:
         sec = hl.get('section')
         b = deck_scene_for(base, sec) if sec else None
         if b and not deck_scene_for(S, sec):
-            where = '그 장의 장 표지로' if b.get('chapter') in left else '장 표지도 사라져 슬라이드 표지로'
+            where = '그 장의 시작으로' if b.get('chapter') in left else '그 장이 없어져 슬라이드 표지로'
             rep.add('권장', '포트폴리오 페이지 기능 "%s"의 [슬라이드 열기]가 연결된 장면이 빠졌습니다 → %s 이어집니다' % (hl.get('title', sec), where))
     if applied or removed:
         rep.add('참고', '고친 장면 %d개 · 숨긴 장면 %d개를 반영했습니다' % (len(applied), len(removed)))
@@ -905,6 +1066,14 @@ def load_edits(pid, rep):
         rep.add('필수', 'src/%s/%s의 schemaVersion이 %s가 아닙니다(%r) → 반영하지 않았습니다' % (pid, EDITS, VERSION, e.get('schemaVersion') if isinstance(e, dict) else e))
         return None, True
     # editModePortfolio(포트폴리오 페이지 편집 모드에서 고친 글)·deckText(슬라이드 편집 모드)는 이 스크립트가 아니라 portfolio-edits.py apply가 data에 반영합니다(이 포크 전용)
+    where = 'src/%s/%s ' % (pid, EDITS)
+    for m in unknown(e, 'top', where + '맨 위의 ') + [m for h in (e['hide'] if isinstance(e.get('hide'), list) else []) for m in unknown(h, 'hide', where + 'hide의 ')]:
+        rep.add('권장', m)
+    if e.get('arrange') is not None and not isinstance(e['arrange'], list):
+        rep.add('권장', where + '맨 위의 arrange는 [{"key", "place", …}] 목록이어야 합니다 → 배치를 쓰지 않았습니다')
+        e = dict(e, arrange=[])
+    if e.get('portfolio') not in (None, {}, []):
+        rep.add('참고', 'portfolio(포트폴리오 페이지 고치기)는 아직 지원하지 않아 무시했습니다')
     return e, False
 
 
@@ -927,6 +1096,11 @@ def run_apply(pid, write):
     return rep
 
 
+def doc_of(pid, data):
+    md = ROOT / 'src' / pid / (data.get('doc') or '')
+    return Doc(md.read_bytes().decode('utf-8-sig', errors='replace')) if data.get('doc') and md.is_file() else None
+
+
 def _run_apply(pid, write, rep):
     dp, ep = paths(pid)
     if not dp.exists():
@@ -944,11 +1118,8 @@ def _run_apply(pid, write, rep):
     edits, broken = load_edits(pid, rep)
     if broken:                                                     # 고치기 파일이 깨졌으면 data를 건드리지 않음(마지막 반영 상태 유지)
         return
-    doc = None
-    md = ROOT / 'src' / pid / (data.get('doc') or '')
-    if data.get('doc') and md.is_file():
-        doc = Doc(md.read_bytes().decode('utf-8-sig', errors='replace'))
-    elif edits and (edits.get('pin') or edits.get('hide')):
+    doc = doc_of(pid, data)
+    if doc is None and edits and (edits.get('pin') or edits.get('hide')):
         rep.add('필수', '프로젝트 문서 src/%s/%s를 찾지 못해 고친 장면을 검사할 수 없습니다 → 반영하지 않았습니다(문서 이름을 바꿨다면 먼저 /portfolio-build)' % (pid, data.get('doc') or '?'))
         return
     slides, base = apply_edits(data, edits, doc, rep)
@@ -1010,8 +1181,8 @@ def _run_apply(pid, write, rep):
         new_deck['base'] = base
         new_deck['applied'] = digest(slides)
     chapters = [chapter.get('key') for chapter in new_deck['chapters']]
-    n0 = scene_count(chapters, base, data)
-    n1 = scene_count(chapters, slides, dict(data, deck=new_deck))
+    n0 = scene_count(base, data)
+    n1 = scene_count(slides, dict(data, deck=new_deck))
     if n1 > 40 and n1 > n0:
         rep.add('참고', '장면이 약 %d장이 됩니다(권장 30~40장, 고치기 전 약 %d장). 코드가 길면 더 늘 수 있습니다' % (n1, n0))
     if new_deck == deck:
@@ -1048,16 +1219,16 @@ def current(pid):
     edits.setdefault('hide', [])
     if not isinstance(edits['pin'], list) or not isinstance(edits['hide'], list):
         raise SystemExit('src/%s/%s의 pin·hide가 배열이 아닙니다 → 먼저 고치거나 지운 뒤 다시 실행하세요' % (pid, EDITS))
+    if not isinstance(edits.get('arrange', []), list):
+        raise SystemExit('src/%s/%s의 arrange가 배열이 아닙니다 → 먼저 고치거나 지운 뒤 다시 실행하세요' % (pid, EDITS))
     return data, cur, base, edits, ep
 
 
 def save_edits(ep, edits):
+    if not edits.get('arrange'):                                   # 빈 목록은 적지 않음(배치를 안 쓰는 파일은 예전 모양 그대로)
+        edits.pop('arrange', None)
     ep.parent.mkdir(parents=True, exist_ok=True)
     write_text(ep, dump(edits) + '\n')
-
-
-def find(slides, key):
-    return next((s for s in slides if isinstance(s, dict) and s.get('key') == key), None)
 
 
 def hkey(h):
@@ -1082,12 +1253,15 @@ def copy_slide(s):
 
 def main():
     ap = argparse.ArgumentParser(description='장면 고치기 적용(schema.md 「장면 고치기 파일」)')
-    ap.add_argument('cmd', choices=['apply', 'check', 'show', 'pin', 'add', 'hide', 'undo'])
+    ap.add_argument('cmd', choices=['apply', 'check', 'show', 'pin', 'add', 'hide', 'arrange', 'undo'])
     ap.add_argument('args', nargs='*')
     ap.add_argument('--all', action='store_true')
     ap.add_argument('--as', dest='as_key')
     ap.add_argument('--after')
     ap.add_argument('--into')
+    for f, ok in ARRANGE.items():
+        ap.add_argument('--' + f, choices=ok)
+    ap.add_argument('--auto', action='store_true')
     a = ap.parse_args()
     if a.cmd in ('apply', 'check'):
         ids = all_ids() if a.all else a.args
@@ -1112,22 +1286,72 @@ def main():
         print('슬라이드 데이터(deck)가 없습니다 → 먼저 /portfolio-build')
         return 1
     if a.cmd == 'undo' and a.all:
-        n = len(edits['pin']) + len(edits['hide'])
-        edits['pin'], edits['hide'] = [], []
+        n = len(edits['pin']) + len(edits['hide']) + len(edits.get('arrange') or [])
+        edits['pin'], edits['hide'], edits['arrange'] = [], [], []
         save_edits(ep, edits)
         print('고친 것 %d개를 모두 지웠습니다 → apply로 반영' % n)
         return 0
     if len(a.args) < 2:
         ap.error('장면이 필요합니다(주소 #s=d-<key>의 <key>)')
-    known = {s.get('key') for s in cur + base if isinstance(s, dict)} | {x.get('key') for x in edits['pin'] if isinstance(x, dict)} | {hkey(h) for h in edits['hide']}
+    known = {s.get('key') for s in cur + base if isinstance(s, dict)} | {x.get('key') for x in edits['pin'] if isinstance(x, dict)} | {hkey(h) for h in edits['hide']} | {hkey(x) for x in edits.get('arrange') or []}
     key = norm_key(a.args[1], known) if a.cmd != 'add' else re.sub(r'^(?:#?s=)?d-', '', a.args[1].strip())
     pin_of = lambda k: next((x for x in edits['pin'] if isinstance(x, dict) and x.get('key') == k), None)
+
+    # 항목마다 어느 장면에 닿는지는 apply와 같은 코드로 구함 → 다시 빌드로 key가 바뀌어도 보이는 것과 되돌리는 것이 같은 항목
+    seen = Report(pid)
+    try:
+        apply_edits(data, edits, doc_of(pid, data), seen)
+    except Exception:                                              # 망가진 항목: 거기까지 찾은 것만 쓰고 나머지는 key 그대로
+        pass
+    homes = seen.homes
+    live = {s.get('key') for s in base if isinstance(s, dict)} | {x.get('key') for x in edits['pin'] if isinstance(x, dict)}
+    under = lambda k: find(base, homes['pin'].get(k) or k)         # 그 장면 밑의 빌드 장면
+
+    def lands(kind, k):
+        """장면 k에 닿는 숨김·배치 항목(실제로 반영되는 것이 맨 앞). k라는 장면이 없으면 예전 key로 부른 것"""
+        out = [x for x in edits.get(kind) or [] if homes[kind].get(hkey(x), hkey(x)) == k or (k not in live and hkey(x) == k)]
+        return sorted(out, key=lambda x: homes[kind].get(hkey(x)) != k)
+
+    if a.cmd in ('arrange', 'show', 'undo') and pin_of(key) is None:   # 고친 장면 밑의 빌드 key로 불러도 그 고친 장면
+        key = next((k for k, b in homes['pin'].items() if b == key), key)
+    if a.cmd == 'arrange':
+        old = lands('arrange', key)
+        rest = [x for x in edits.get('arrange') or [] if x not in old]
+        if a.auto:
+            if not old:
+                print('장면 "%s"는 이미 자동 배치입니다' % key)
+                return 0
+            edits['arrange'] = rest
+            save_edits(ep, edits)
+            print('장면 "%s"의 배치를 자동으로 되돌렸습니다 → apply로 반영' % key)
+            return 0
+        want = {f: getattr(a, f) for f in ARRANGE if getattr(a, f)}
+        now, b = pin_of(key) or find(cur, key) or find(base, key), under(key)   # 아직 apply하지 않은 고친 장면·새 장면도
+        if not want or not now:
+            print('--place · --ratio · --visuals 중 하나 이상(또는 --auto)이 필요합니다' if now else '장면 "%s"가 없습니다' % key)
+            return 1
+        was = next((o for o in old if isinstance(o, dict)), {})
+        x = dict({f: was.get(f) for f in ARRANGE}, **want)
+        if want.get('place') in ('top', 'bottom') and not a.ratio:  # 위아래로 옮기면 예전에 고른 폭은 뜻이 없음
+            x['ratio'] = None
+        x = {f: v for f, v in x.items() if v is not None}
+        frm = {'from': anchor_of(b)} if b else {'from': was['from']} if was.get('from') else {}
+        moved = {k: h for k, h in homes['arrange'].items() if k != h}   # key가 바뀐 다른 장면의 항목은 지금 key로 고쳐 적음(같은 key가 둘이 되지 않게)
+        rest = [x_ for x_ in rest if hkey(x_) in homes['arrange'] or hkey(x_) not in moved.values()]
+        rest = [dict(x_, key=moved[hkey(x_)], **{'from': anchor_of(under(moved[hkey(x_)]))}) if hkey(x_) in moved else x_ for x_ in rest]
+        edits['arrange'] = rest + [dict({'key': key}, **dict(frm, **x))]
+        save_edits(ep, edits)
+        print('장면 "%s"의 배치: %s → apply로 반영' % (key, ' · '.join('%s=%s' % i for i in x.items())))
+        for m in usable_arrange(x, now)[1]:
+            print('[권장] ' + m)
+        return 0
     if a.cmd == 'show':
-        c, b = find(cur, key), find(base, key)
+        c, b = find(cur, key), under(key)
         if not c and not b:
             print('장면 "%s"가 없습니다. 장면 key: %s' % (key, ', '.join(str(s.get('key', '')) for s in cur)))
             return 1
         print(json.dumps({'scene': 'd-%s' % key, 'edited': bool(c and c.get('edited')), 'group': (pin_of(key) or {}).get('group'),
+                          'arrange': {f: v for x in lands('arrange', key)[:1] if isinstance(x, dict) for f, v in x.items() if f in ARRANGE} or '자동',
                           'now': c, 'build': b if b != c else '(지금과 같음)'}, ensure_ascii=False, indent=2))
         return 0
     if a.cmd == 'add':
@@ -1169,6 +1393,9 @@ def main():
             p = copy_slide(src)
             p['key'], p['after'], p['group'] = nk, key, group
         else:
+            if pin_of(key) is not None and key not in homes['pin']:
+                print('고친 장면 "%s"가 지금 슬라이드에 반영되지 않고 있습니다(원래 장면의 절 제목이 바뀜) → 먼저 undo로 되돌린 뒤 다시 고치세요' % key)
+                return 1
             if pin_of(key) is not None:
                 print('이미 고친 장면입니다 → src/%s/%s의 pin에서 바로 고치세요' % (pid, EDITS))
                 return 0
@@ -1206,6 +1433,7 @@ def main():
         if pin is not None:
             edits['pin'].remove(pin)
             if not pin.get('from'):
+                edits['arrange'] = [x for x in edits.get('arrange') or [] if x not in lands('arrange', key)]   # 그 장면의 배치도 함께(다시 나올 장면이 아님)
                 save_edits(ep, edits)
                 print('더한 장면 "%s"를 지웠습니다 → apply로 반영' % key)
                 return 0
@@ -1213,10 +1441,16 @@ def main():
         if not b and pin is None:
             print('장면 "%s"가 없습니다' % key)
             return 1
-        if not any(hkey(h) == key for h in edits['hide']):
+        at = homes['hide'].get(key)                                # 같은 key의 숨김 항목이 닿은 장면
+        if at != key:
+            was = next((x for x in edits['hide'] if isinstance(x, dict) and x.get('key') == key and not at), {})
+            for i, x in enumerate(edits['hide']):
+                if hkey(x) == key and at and at != key:            # 다시 빌드로 key가 바뀐 다른 장면을 숨기는 항목 → 지금 key로 고쳐 적음
+                    edits['hide'][i] = dict(x, key=at, **{'from': anchor_of(find(base, at))})
+            edits['hide'] = [x for x in edits['hide'] if hkey(x) != key]   # 어느 장면에도 닿지 않는 옛 항목(절 제목이 바뀜)은 새 닻으로 바꿈
             h = {'key': key, 'from': anchor_of(b) if b else pin['from']}
-            if group:
-                h['group'] = group
+            if group or was.get('group'):
+                h['group'] = group or was['group']
             if a.into:
                 h['into'] = into
             edits['hide'].append(h)
@@ -1224,15 +1458,23 @@ def main():
         print('장면 "%s"를 숨김 목록에 넣었습니다 → apply로 반영' % key)
         return 0
     if a.cmd == 'undo':                                           # 그 장면 + 같은 묶음(나누기·합치기)의 항목을 함께
-        mine = [x for x in edits['pin'] if isinstance(x, dict) and x.get('key') == key] + [h for h in edits['hide'] if hkey(h) == key]
+        hid = lands('hide', key)
+        mine = [x for x in edits['pin'] if isinstance(x, dict) and x.get('key') == key] + hid
         groups = {x.get('group') for x in mine if isinstance(x, dict) and x.get('group')}
-        drop = lambda x: (isinstance(x, dict) and (x.get('key') == key or (x.get('group') in groups))) or x == key
-        gone = [hkey(x) if not isinstance(x, dict) else x.get('key') for x in edits['pin'] + edits['hide'] if drop(x)]
+        grouped = lambda x: isinstance(x, dict) and x.get('group') in groups
+        pins = [x for x in edits['pin'] if grouped(x) or (isinstance(x, dict) and x.get('key') == key)]
+        hid += [h for h in edits['hide'] if grouped(h) and h not in hid]
+        name = lambda kind, x: key if hkey(x) == key else homes[kind].get(hkey(x), hkey(x))
+        gone = [x.get('key') for x in pins] + [name('hide', h) for h in hid]
+        spots = {key} | set(gone) | {homes['hide'].get(hkey(h)) for h in hid}
+        arr = [x for x in edits.get('arrange') or [] if any(x in lands('arrange', k) for k in spots)]   # 고른 배치도 함께
+        gone += [name('arrange', x) for x in arr]
         if not gone:
             print('장면 "%s"는 고친 것이 없습니다' % key)
             return 0
-        edits['pin'] = [x for x in edits['pin'] if not drop(x)]
-        edits['hide'] = [h for h in edits['hide'] if not drop(h)]
+        edits['pin'] = [x for x in edits['pin'] if x not in pins]
+        edits['hide'] = [h for h in edits['hide'] if h not in hid]
+        edits['arrange'] = [x for x in edits.get('arrange') or [] if x not in arr]
         save_edits(ep, edits)
         extra = sorted(set(gone) - {key})
         print('장면 "%s"의 고친 것을 지웠습니다%s → apply로 반영' % (key, '(같은 묶음: %s도 함께)' % ', '.join(extra) if extra else ''))

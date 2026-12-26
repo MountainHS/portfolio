@@ -169,10 +169,22 @@ export async function checkDeckPage(projectId, probe) {
   const inlineText = (value) => normalize(htmlText(PF.inline(typeof value === 'object' ? value?.text || '' : value || '')));
   const label = (value) => normalize(value ? PF.label(value) : '');
 
+  // 회고 절이 장이면 회고 장면은 그 장의 마지막에 붙음(렌더러 renderAll의 host와 같은 규칙)
+  const retroSection = PF.normTitle(project.retro?.section);
+  const retroChapter = retroSection
+    ? (deck?.chapters || []).find((chapter) => PF.normTitle((chapter.sectionPath || []).at(-1)) === retroSection) : undefined;
   for (const chapter of deck?.chapters || []) {
     const id = `ch-${chapter.key}`;
     const slides = deck.slides.filter((slide) => slide.chapter === chapter.key);
     if (!slides.length) continue;
+    // 장면이 하나뿐인 장은 장 표지가 없고(원본 결정 J13), 첫 장면이 옛 주소 #s=ch-<key>를 받는 표식을 품음
+    const hostsRetro = Boolean(scene('retro')) && chapter === retroChapter;
+    if (!pages.has(id) && slides.length === 1 && !hostsRetro) {
+      const first = scene(`d-${slides[0].key}`);
+      add('single-scene chapter keeps its old address', Boolean(first && [...first.children].some((node) => node.id === id)),
+        `d-${slides[0].key} carries #${id}`, first ? 'missing marker' : 'missing scene', `d-${slides[0].key}`);
+      continue;
+    }
     const actual = scene(id) ? all(scene(id), '.toc-list a').map((row) => ({
       title: normalize(row.querySelector('.t')?.textContent || ''), target: row.dataset.pfRef,
       description: normalize(row.querySelector('.d')?.textContent || ''),
@@ -182,6 +194,7 @@ export async function checkDeckPage(projectId, probe) {
       title: inlineText(slide.title) || inlineText(chapter.title), target: `d-${slide.key}`,
       description: chapter.hideSceneTabs ? '' : normalize(PF.tab(slide.tab) || ''), numbered: true
     }));
+    if (hostsRetro) individual.push({ title: normalize(PF.t('deck.retro')), target: 'retro', description: '', numbered: true });
     const candidates = [individual];
     const deepest = Math.max(...slides.map((slide) => (slide.sectionPath || []).length)) - 2;
     for (let depth = deepest; depth >= 1; depth--) {
@@ -194,7 +207,8 @@ export async function checkDeckPage(projectId, probe) {
         if (previous?.title === title) previous.count += count;
         else groups.push({ title, target, count });
       }
-      if (groups.length < slides.length) candidates.push(groups.map(({ title, target, count }) => ({
+      if (hostsRetro) groups.push({ title: PF.t('deck.retro'), target: 'retro', count: 1 });
+      if (groups.length < slides.length + Number(hostsRetro)) candidates.push(groups.map(({ title, target, count }) => ({
         title: inlineText(title), target, description: '', numbered: true
       })));
     }
@@ -218,9 +232,11 @@ export async function checkDeckPage(projectId, probe) {
   const tocRows = new Map(all(scene('toc') || document.createElement('div'), '.toc-list a').map((row) => [row.dataset.pfRef,
     normalize(row.querySelector('.d')?.textContent || '')]));
   for (const chapter of deck?.chapters || []) {
-    const id = `ch-${chapter.key}`;
+    const chapterSlides = deck.slides.filter((slide) => slide.chapter === chapter.key);
+    if (!chapterSlides.length) continue;
+    const id = pages.has(`ch-${chapter.key}`) ? `ch-${chapter.key}` : `d-${chapterSlides[0].key}`;   // 표지 없는 장은 첫 장면으로 이어짐
     if (!pages.has(id)) continue;
-    const expected = chapterKeywords(deck.slides.filter((slide) => slide.chapter === chapter.key));
+    const expected = chapterKeywords(chapterSlides);
     const shown = (tocRows.get(id) || '').split(' · ').filter(Boolean);
     add('contents rows show chapter keywords', shown.length >= 3 && shown.length <= 5 && json(shown) === json(expected),
       '3~5 keywords gathered from the chapter scene keywords (fill deck.slides[].keywords if fewer than 3)',

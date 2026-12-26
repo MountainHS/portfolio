@@ -14,10 +14,12 @@
 | | 강조색 바꾸기 | [`profile.md`의 강조색](build.md#profilemd-채우기) 파일 → 다시 만들기 | `profile.md` |
 | | 절 이름·버튼 문구 바꾸기 | [`theme/strings.tsv`](design.md#문구-바꾸기) 파일 | 그 파일 (다시 만들 필요 없음) |
 | | 다른 사이트 느낌으로(색·모양·영문 글꼴) | [`/portfolio-theme`](design.md#다른-사이트-느낌으로-바꾸기) 명령 | `theme/theme.css` |
+| | 글자 크기·여백 조금 바꾸기 | [`theme/my.css`](design.md#내-css로-고치기) 파일 · 말로도 됨 | 그 파일 (다시 만들 필요 없음) |
 | | 다른 사이트의 배치(단 나눔·카드 격자) 따라 하기 | [`/portfolio-layout`](design.md#다른-사이트-배치-따라-하기) 명령 → ✋ `/portfolio-custom` | `theme/layout.json` → `custom/index.html` |
 | | 배치까지 새 디자인 | ✋ [`/portfolio-custom`](design.md#나만의-디자인-새로-만들기) 명령 | `custom/index.html` |
+| | 내가 만든 페이지를 첫 화면으로 | [`profile.md`의 첫 화면](design.md#첫-화면-고르기) 파일 → 다시 만들기 | `profile.md`, `data/` |
 | 내보내기 | 인터넷에 공개 | [commit · push + GitHub Pages](export.md#배포하기) | — |
-| | 제출용 PDF(A4) | 포트폴리오 페이지의 [\[PDF로 저장\]](export.md#pdf로-제출하기) 버튼 | PDF 파일 |
+| | 제출용 PDF(A4) | 배포된 `portfolio.html`의 [\[PDF로 저장\]](export.md#pdf로-제출하기) 버튼 | PDF 파일 |
 | | 발표 자료 PDF · PowerPoint | 슬라이드의 [\[PDF로 저장\]](export.md#pdf로-제출하기) · [\[PPTX로 저장\]](export.md#슬라이드를-pptx로-저장하기) 버튼 | PDF · `.pptx` 파일 |
 | 유지 | 템플릿의 새 기능 받기 | ✋ [`/portfolio-update`](update.md#템플릿-업데이트-받기) 명령 | 렌더러·명령·기준 + 업데이트 커밋 1개 |
 
